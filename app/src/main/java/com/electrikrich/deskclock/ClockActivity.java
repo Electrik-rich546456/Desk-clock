@@ -1,0 +1,205 @@
+package com.electrikrich.deskclock;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Toast;
+
+import java.util.Calendar;
+import java.util.Random;
+
+/**
+ * Full-screen desk clock: hours and minutes only, as large as the screen allows.
+ *
+ * - Time comes from the system clock, which Android keeps in sync over Wi-Fi (NTP).
+ * - Light sensor dims the backlight in proportion to the room, never below the "darkest"
+ *   setting, so it stays readable with the lights off.
+ * - Long-press anywhere opens the clock's settings.
+ */
+public class ClockActivity extends Activity implements SensorEventListener {
+
+    private static boolean powerSaveDone = false;   // once per app start
+
+    private final Handler handler = new Handler();
+    private final Random random = new Random();
+
+    private ClockView clock;
+    private Prefs prefs;
+
+    private SensorManager sensorManager;
+    private Sensor lightSensor;
+    private float lux = -1f;
+    private float shownBri = -1f;
+    private int lastShiftMinute = -1;
+
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            updateClock();
+            long now = System.currentTimeMillis();
+            handler.postDelayed(this, 1000 - (now % 1000));  // on the second boundary
+        }
+    };
+
+    /** Eases the backlight toward its target so it never jumps or flickers. */
+    private final Runnable dimmer = new Runnable() {
+        @Override
+        public void run() {
+            float target = target();
+            if (shownBri < 0) shownBri = target;
+            float d = target - shownBri;
+            if (Math.abs(d) > 0.3f) {
+                shownBri += Math.max(-2f, Math.min(2f, d * 0.25f));
+            } else {
+                shownBri = target;
+            }
+            setBacklight(shownBri);
+            handler.postDelayed(this, 200);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                | WindowManager.LayoutParams.FLAG_FULLSCREEN
+                | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+
+        clock = new ClockView(this);
+        clock.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                startActivity(new Intent(ClockActivity.this, SettingsActivity.class));
+                return true;
+            }
+        });
+        setContentView(clock);
+
+        sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
+        if (sensorManager != null) lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
+    }
+
+    private float target() {
+        if (prefs.autoOn && lightSensor != null && lux >= 0) return prefs.brightnessFor(lux);
+        return prefs.manualBri;
+    }
+
+    private void setBacklight(float percent) {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        float v = Math.max(0.01f, Math.min(1f, percent / 100f));   // never 0: some phones turn the screen off at 0
+        if (Math.abs(lp.screenBrightness - v) > 0.001f) {
+            lp.screenBrightness = v;
+            getWindow().setAttributes(lp);
+        }
+    }
+
+    private void updateClock() {
+        Calendar now = Calendar.getInstance();
+        int h = now.get(Calendar.HOUR_OF_DAY);
+        int m = now.get(Calendar.MINUTE);
+        int[] d = new int[4];
+        int ampm = 0;
+        if (prefs.h24) {
+            d[0] = h / 10;
+            d[1] = h % 10;
+        } else {
+            int h12 = h % 12;
+            if (h12 == 0) h12 = 12;
+            d[0] = h12 >= 10 ? 1 : -1;    // no leading zero: " 4:23"
+            d[1] = h12 % 10;
+            if (prefs.ampm) ampm = h >= 12 ? 2 : 1;
+        }
+        d[2] = m / 10;
+        d[3] = m % 10;
+        boolean colon = !prefs.blink || now.get(Calendar.SECOND) % 2 == 0;
+        clock.setTime(d, colon, ampm);
+
+        // Nudge the digits a few pixels each minute to spread AMOLED wear.
+        if (prefs.shift && m != lastShiftMinute) {
+            lastShiftMinute = m;
+            int range = (int) (getResources().getDisplayMetrics().density * 6);
+            clock.setTranslationX(random.nextInt(range * 2 + 1) - range);
+            clock.setTranslationY(random.nextInt(range * 2 + 1) - range);
+        } else if (!prefs.shift) {
+            clock.setTranslationX(0);
+            clock.setTranslationY(0);
+        }
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        lux = event.values[0];
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+
+    private void hideSystemUi() {
+        View decor = getWindow().getDecorView();
+        if (Build.VERSION.SDK_INT >= 19) {
+            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        } else {
+            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LOW_PROFILE);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        prefs = Prefs.load(this);       // pick up anything changed in Settings
+        clock.setColours(prefs.digitCol, prefs.bgCol);
+        setRequestedOrientation(prefs.flip
+                ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        lastShiftMinute = -1;
+        hideSystemUi();
+
+        if (prefs.powerSave && !powerSaveDone) {
+            powerSaveDone = true;
+            PowerSaver.apply(this, null);
+        }
+
+        handler.post(ticker);
+        handler.post(dimmer);
+        if (lightSensor != null) {
+            sensorManager.registerListener(this, lightSensor, SensorManager.SENSOR_DELAY_NORMAL);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(ticker);
+        handler.removeCallbacks(dimmer);
+        if (lightSensor != null) sensorManager.unregisterListener(this);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemUi();
+    }
+
+    /** It's a clock: the back button does nothing. */
+    @Override
+    public void onBackPressed() {
+        Toast.makeText(this, "Long-press the clock for settings", Toast.LENGTH_SHORT).show();
+    }
+}

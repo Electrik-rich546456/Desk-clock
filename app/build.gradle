@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+// ---- Versioning -------------------------------------------------------------
+// versionName comes from version.properties (e.g. "1.0") plus the build number.
+// versionCode is the GitHub Actions run number, so it always goes up and every
+// new APK installs over the old one. Local builds fall back to 1.
+def versionProps = new Properties()
+file("../version.properties").withInputStream { versionProps.load(it) }
+def baseVersion = versionProps.getProperty("VERSION_NAME", "1.0")
+def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1") as Integer
+
+// ---- Signing ----------------------------------------------------------------
+// The keystore is never committed. CI writes it from the repo secrets into
+// app/release.jks and passes the passwords as environment variables.
+def ksFile = file(System.getenv("KEYSTORE_FILE") ?: "release.jks")
+def hasSigning = ksFile.exists() && System.getenv("KEYSTORE_PASSWORD") != null
+
+android {
+    namespace 'com.electrikrich.deskclock'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.electrikrich.deskclock"
+        minSdk 16          // Galaxy S2 stock was Android 4.1; works on later custom ROMs too
+        targetSdk 35
+        versionCode buildNumber
+        versionName "${baseVersion}.${buildNumber}"
+    }
+
+    signingConfigs {
+        if (hasSigning) {
+            release {
+                storeFile ksFile
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+                enableV1Signing true   // needed for Android < 7
+                enableV2Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (hasSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

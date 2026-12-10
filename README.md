@@ -1,0 +1,55 @@
+# Desk Clock
+
+A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2, GT-I9100). Set it as the home app and the phone boots straight into the clock.
+
+- **Hours and minutes only**, drawn as seven-segment digits as large as the screen allows. No date, no seconds.
+- **Time over Wi-Fi:** Android keeps the system clock in sync with internet time servers (NTP), and the app just shows it.
+- **Light sensor dimming:** the backlight dims in proportion to the room light and never goes below the "darkest" setting, so the clock stays visible with the lights off. The colour never changes.
+- **Low power:** it only redraws when something changes. An optional power-saving mode turns off the mobile radio, Bluetooth, GPS and NFC but leaves Wi-Fi on. Most of that needs root.
+- **Settings** (long-press the clock), modelled on the ESP32 [bedside_clock](https://github.com/Electrik-rich546456/bedside_clock):
+  - Digit colour and background colour (quick swatches or red/green/blue sliders)
+  - 12 or 24-hour, AM/PM dot, blinking colon, upside down
+  - Small shift every minute to stop AMOLED burn-in
+  - Automatic brightness on or off, darkest and brightest levels, **Set dark now** / **Set bright now** calibration, manual brightness
+  - Power saving on start, or **Apply power saving now** with a report of what worked
+- Back button does nothing. Runs on Android 4.1 and up with no extra libraries.
+
+## Versions
+
+The version is visible in three places:
+
+- **In the app:** at the top of the settings screen ("Desk Clock v1.0.7"), and under Android's Settings → Apps → Desk Clock.
+- **APK file name:** `desk-clock-v1.0.7.apk`.
+- **Download zip from GitHub Actions:** `desk-clock-v1.0.7.zip`.
+
+How the number is made:
+
+- `version.properties` holds the main version (`VERSION_NAME=1.0`). Change it by hand when you want to (1.1, 2.0…).
+- The last part is the GitHub Actions run number. It's also the internal `versionCode`, so it always goes up and every new APK **installs over the old one** without losing settings.
+
+## Building
+
+Every push to `main` builds a signed APK with GitHub Actions. Open the run under the **Actions** tab and download it from **Artifacts**.
+Push a tag such as `v1.0` to also attach the APK to a GitHub Release.
+
+### Signing key (one-time setup)
+
+The signing key is **not** stored in the repo, so nobody else can sign updates. The build reads it from four repository secrets. Add them under **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secret | Value |
+|---|---|
+| `KEYSTORE_BASE64` | the keystore file, base64-encoded on one line |
+| `KEYSTORE_PASSWORD` | keystore password |
+| `KEY_ALIAS` | `deskclock` |
+| `KEY_PASSWORD` | key password |
+
+Keep a backup of the keystore and passwords. If they're lost, a new key means uninstalling the old app before the new one will install.
+
+## Setting it up on the phone
+
+1. Install the APK (allow "Unknown sources" in Settings → Security).
+2. Press Home and choose **Desk Clock**, then **Always**.
+3. Long-press the clock → set the colours, then calibrate the light sensor: **Set dark now** with the lights off and **Set bright now** with them on.
+4. Tick power saving and press **Apply power saving now**. Grant root if asked.
+
+To go back to the normal home screen: long-press the clock → **Choose home app**. On older Android: Settings → Apps → Desk Clock → Clear defaults.

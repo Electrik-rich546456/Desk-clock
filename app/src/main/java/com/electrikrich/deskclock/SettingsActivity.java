@@ -1,0 +1,305 @@
+package com.electrikrich.deskclock;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+import java.util.Locale;
+
+/** Settings screen, opened by long-pressing the clock. Everything is saved as soon as it changes. */
+public class SettingsActivity extends Activity implements SensorEventListener {
+
+    private static final int[] SWATCHES = {
+            0xFFFFFFFF, 0xFFFF2020, 0xFFFF8000, 0xFFFFD000, 0xFF30E030,
+            0xFF00E0E0, 0xFF3080FF, 0xFFB050FF, 0xFFFF40A0, 0xFF808080, 0xFF000000
+    };
+
+    private SharedPreferences sp;
+    private LinearLayout list;
+    private float dp;
+
+    private SensorManager sensorManager;
+    private Sensor lightSensor;
+    private float lux = -1f;
+    private TextView lightNow;
+    private TextView calibText;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        sp = Prefs.sp(this);
+        dp = getResources().getDisplayMetrics().density;
+
+        ScrollView scroll = new ScrollView(this);
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        int pad = px(16);
+        list.setPadding(pad, pad, pad, pad);
+        scroll.addView(list);
+        setContentView(scroll);
+
+        sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
+        if (sensorManager != null) lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
+
+        Prefs p = Prefs.load(this);
+
+        TextView title = text("Desk Clock  v" + Prefs.version(this), 22);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        list.addView(title);
+
+        // ---- Display ----
+        heading("Display");
+        colourPicker("Digit colour", Prefs.DIGIT_COL, p.digitCol);
+        colourPicker("Background colour", Prefs.BG_COL, p.bgCol);
+        checkbox("24-hour clock", Prefs.H24, p.h24);
+        checkbox("AM/PM dot (12-hour only: top = AM, bottom = PM)", Prefs.AMPM, p.ampm);
+        checkbox("Blinking colon", Prefs.BLINK, p.blink);
+        checkbox("Upside down", Prefs.FLIP, p.flip);
+        checkbox("Move digits slightly each minute (stops screen burn-in)", Prefs.SHIFT, p.shift);
+
+        // ---- Brightness ----
+        heading("Brightness");
+        if (lightSensor == null) list.addView(text("No light sensor found on this phone.", 14));
+        checkbox("Automatic brightness from the light sensor", Prefs.AUTO_ON, p.autoOn);
+        lightNow = text("Light now: -", 14);
+        list.addView(lightNow);
+        percentSlider("Darkest it goes (lights off) - stays visible", Prefs.AUTO_MIN, p.autoMin);
+        percentSlider("Brightest it goes", Prefs.AUTO_MAX, p.autoMax);
+
+        calibText = text("", 14);
+        list.addView(calibText);
+        updateCalibText();
+        LinearLayout calRow = row();
+        calRow.addView(button("Set dark now", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (lux >= 0) { sp.edit().putFloat(Prefs.DARK_LUX, lux).apply(); updateCalibText(); }
+            }
+        }));
+        calRow.addView(button("Set bright now", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (lux >= 0) { sp.edit().putFloat(Prefs.BRIGHT_LUX, lux).apply(); updateCalibText(); }
+            }
+        }));
+        list.addView(calRow);
+        list.addView(text("Press \"Set dark now\" with the lights off and \"Set bright now\" with them on. "
+                + "In between, the clock dims in proportion to the light.", 13));
+        percentSlider("Brightness when automatic is off", Prefs.MANUAL_BRI, p.manualBri);
+
+        // ---- Power saving ----
+        heading("Power saving");
+        checkbox("Turn off radios when the clock starts (mobile, Bluetooth, GPS, NFC). Wi-Fi stays on. Needs root for most of it.",
+                Prefs.POWER_SAVE, p.powerSave);
+        final TextView report = text("", 12);
+        report.setTypeface(Typeface.MONOSPACE);
+        list.addView(button("Apply power saving now", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                report.setText("Working... (allow root if asked)");
+                PowerSaver.apply(SettingsActivity.this, new PowerSaver.Callback() {
+                    @Override public void done(final String r) {
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() { report.setText(r); }
+                        });
+                    }
+                });
+            }
+        }));
+        list.addView(report);
+
+        // ---- Phone ----
+        heading("Phone");
+        list.addView(button("Choose home app", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String action = Build.VERSION.SDK_INT >= 21 ? Settings.ACTION_HOME_SETTINGS : Settings.ACTION_SETTINGS;
+                try { startActivity(new Intent(action)); }
+                catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+            }
+        }));
+        list.addView(button("Android settings", new View.OnClickListener() {
+            @Override public void onClick(View v) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+        }));
+        list.addView(button("Back to clock", new View.OnClickListener() {
+            @Override public void onClick(View v) { finish(); }
+        }));
+    }
+
+    // ------------------------------------------------------------------ light sensor
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (lightSensor != null) sensorManager.registerListener(this, lightSensor, SensorManager.SENSOR_DELAY_UI);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (lightSensor != null) sensorManager.unregisterListener(this);
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent e) {
+        lux = e.values[0];
+        Prefs p = Prefs.load(this);
+        lightNow.setText(String.format(Locale.UK, "Light now: %.0f lux  ->  clock brightness %.0f%%",
+                lux, p.autoOn ? p.brightnessFor(lux) : (float) p.manualBri));
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor s, int a) { }
+
+    private void updateCalibText() {
+        Prefs p = Prefs.load(this);
+        calibText.setText(String.format(Locale.UK, "Dark room = %.0f lux,  bright room = %.0f lux", p.darkLux, p.brightLux));
+    }
+
+    // ------------------------------------------------------------------ UI helpers
+
+    private int px(int v) { return (int) (v * dp + 0.5f); }
+
+    private TextView text(String s, int sp) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setPadding(0, px(4), 0, px(4));
+        return t;
+    }
+
+    private void heading(String s) {
+        TextView t = text(s, 18);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(0, px(20), 0, px(6));
+        list.addView(t);
+    }
+
+    private LinearLayout row() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        return r;
+    }
+
+    private Button button(String s, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private void checkbox(String label, final String key, boolean value) {
+        CheckBox c = new CheckBox(this);
+        c.setText(label);
+        c.setChecked(value);
+        c.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean on) {
+                sp.edit().putBoolean(key, on).apply();
+            }
+        });
+        list.addView(c);
+    }
+
+    private void percentSlider(final String label, final String key, int value) {
+        final TextView t = text(label + ": " + value + "%", 15);
+        SeekBar s = new SeekBar(this);
+        s.setMax(99);                 // 1..100 %
+        s.setProgress(value - 1);
+        s.setOnSeekBarChangeListener(new SimpleSeek() {
+            @Override public void onProgressChanged(SeekBar bar, int v, boolean user) {
+                t.setText(label + ": " + (v + 1) + "%");
+                if (user) sp.edit().putInt(key, v + 1).apply();
+            }
+        });
+        list.addView(t);
+        list.addView(s);
+    }
+
+    /** Swatches for quick picks plus red/green/blue sliders for any colour. */
+    private void colourPicker(String label, final String key, int value) {
+        list.addView(text(label, 15));
+
+        final View preview = new View(this);
+        final GradientDrawable pv = new GradientDrawable();
+        pv.setCornerRadius(px(6));
+        pv.setStroke(px(1), Color.GRAY);
+        pv.setColor(value);
+        if (Build.VERSION.SDK_INT >= 16) preview.setBackground(pv);
+        else preview.setBackgroundDrawable(pv);
+        list.addView(preview, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(36)));
+
+        final SeekBar[] rgb = new SeekBar[3];
+        final String[] names = {"Red", "Green", "Blue"};
+        final int[] cur = {Color.red(value), Color.green(value), Color.blue(value)};
+
+        final Runnable save = new Runnable() {
+            @Override public void run() {
+                int c = Color.rgb(cur[0], cur[1], cur[2]);
+                pv.setColor(c);
+                preview.invalidate();
+                sp.edit().putInt(key, c).apply();
+            }
+        };
+
+        LinearLayout sw = row();
+        for (final int colour : SWATCHES) {
+            View b = new View(this);
+            GradientDrawable d = new GradientDrawable();
+            d.setColor(colour);
+            d.setStroke(px(1), Color.GRAY);
+            if (Build.VERSION.SDK_INT >= 16) b.setBackground(d);
+            else b.setBackgroundDrawable(d);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    cur[0] = Color.red(colour); cur[1] = Color.green(colour); cur[2] = Color.blue(colour);
+                    for (int i = 0; i < 3; i++) rgb[i].setProgress(cur[i]);
+                    save.run();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(32), 1f);
+            lp.setMargins(px(2), px(6), px(2), px(6));
+            sw.addView(b, lp);
+        }
+        list.addView(sw);
+
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            LinearLayout r = row();
+            TextView n = text(names[i], 13);
+            r.addView(n, new LinearLayout.LayoutParams(px(56), LinearLayout.LayoutParams.WRAP_CONTENT));
+            rgb[i] = new SeekBar(this);
+            rgb[i].setMax(255);
+            rgb[i].setProgress(cur[i]);
+            rgb[i].setOnSeekBarChangeListener(new SimpleSeek() {
+                @Override public void onProgressChanged(SeekBar bar, int v, boolean user) {
+                    if (!user) return;
+                    cur[idx] = v;
+                    save.run();
+                }
+            });
+            r.addView(rgb[i], new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            list.addView(r);
+        }
+    }
+
+    private abstract static class SimpleSeek implements SeekBar.OnSeekBarChangeListener {
+        @Override public void onStartTrackingTouch(SeekBar s) { }
+        @Override public void onStopTrackingTouch(SeekBar s) { }
+    }
+}
