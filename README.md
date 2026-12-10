@@ -20,7 +20,7 @@ The version is visible in three places:
 
 - **In the app:** at the top of the settings screen ("Desk Clock v1.0.7"), and under Android's Settings → Apps → Desk Clock.
 - **APK file name:** `desk-clock-v1.0.7.apk`.
-- **Download zip from GitHub Actions:** `desk-clock-v1.0.7.zip`.
+- **GitHub release:** each build gets its own release, `Desk Clock v1.0.7`, with `desk-clock-v1.0.7.apk` and `desk-clock-v1.0.7.zip` attached.
 
 How the number is made:
 
@@ -29,8 +29,7 @@ How the number is made:
 
 ## Building
 
-Every push to `main` builds a signed APK with GitHub Actions. Open the run under the **Actions** tab and download it from **Artifacts**.
-Push a tag such as `v1.0` to also attach the APK to a GitHub Release.
+Every push to `main` builds a signed APK with GitHub Actions and publishes it as a new release in the **Releases** section (tag `v1.0.N`). Nothing goes into Actions artifact storage, so it doesn't use the shared artifact quota.
 
 ### Signing key (one-time setup)
 
