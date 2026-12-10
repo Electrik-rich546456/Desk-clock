@@ -44,7 +44,7 @@ jobs:
       - name: Name APK with version
         id: apk
         run: |
-          VERSION=$(grep VERSION_NAME version.properties | cut -d= -f2).${GITHUB_RUN_NUMBER}
+          VERSION=$(grep '^VERSION_NAME=' version.properties | cut -d= -f2 | tr -d '[:space:]').${GITHUB_RUN_NUMBER}
           NAME="desk-clock-v${VERSION}"
           OUT="${NAME}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$OUT"
