@@ -118,6 +118,16 @@ public final class WebServer {
             int len = 0;
             try { len = Integer.parseInt(headers.containsKey("content-length") ? headers.get("content-length") : "0"); }
             catch (NumberFormatException ignored) { }
+            OutputStream out = s.getOutputStream();
+            if (!authorised(headers.get("authorization"))) {
+                send(out, 401, "text/plain", "Password needed".getBytes("UTF-8"),
+                        "WWW-Authenticate: Basic realm=\"Desk Clock\"\r\n");
+                return;
+            }
+            if ("POST".equals(method) && "/api/upload".equals(path)) {
+                upload(out, in, len);
+                return;
+            }
             len = Math.min(len, 64 * 1024);
             byte[] body = new byte[len];
             int off = 0;
@@ -127,12 +137,6 @@ public final class WebServer {
                 off += n;
             }
 
-            OutputStream out = s.getOutputStream();
-            if (!authorised(headers.get("authorization"))) {
-                send(out, 401, "text/plain", "Password needed".getBytes("UTF-8"),
-                        "WWW-Authenticate: Basic realm=\"Desk Clock\"\r\n");
-                return;
-            }
             route(out, method, path, new String(body, 0, off, "UTF-8"));
         } catch (Exception ignored) {
         } finally {
@@ -170,6 +174,12 @@ public final class WebServer {
             String key = "bright".equals(j.optString("which")) ? Prefs.BRIGHT_LUX : Prefs.DARK_LUX;
             Prefs.sp(app).edit().putFloat(key, lux).apply();
             sendJson(out, state());
+        } else if ("POST".equals(method) && "/api/update".equals(path)) {
+            new Thread(new Runnable() {
+                @Override public void run() { Updater.checkAndInstall(app, true); }
+            }, "update").start();
+            Thread.sleep(300);
+            sendJson(out, state());
         } else if ("POST".equals(method) && "/api/power".equals(path)) {
             final CountDownLatch done = new CountDownLatch(1);
             PowerSaver.apply(app, new PowerSaver.Callback() {
@@ -183,6 +193,41 @@ public final class WebServer {
         } else {
             send(out, 404, "text/plain", "Not found".getBytes("UTF-8"), null);
         }
+    }
+
+    /** APK uploaded from the web page: save it and install it. */
+    private void upload(OutputStream out, InputStream in, int len) throws Exception {
+        if (len <= 0 || len > 50 * 1024 * 1024) {
+            sendJson(out, new JSONObject().put("error", "No file, or the file is too big"));
+            return;
+        }
+        java.io.File f = new java.io.File(app.getCacheDir(), "upload.apk");
+        java.io.FileOutputStream fo = new java.io.FileOutputStream(f);
+        byte[] buf = new byte[16384];
+        int left = len;
+        while (left > 0) {
+            int n = in.read(buf, 0, Math.min(buf.length, left));
+            if (n < 0) break;
+            fo.write(buf, 0, n);
+            left -= n;
+        }
+        fo.close();
+        if (left > 0) {
+            sendJson(out, new JSONObject().put("error", "Upload was cut short"));
+            return;
+        }
+        // Quick sanity check: an APK is a zip file, which starts with "PK".
+        java.io.FileInputStream fi = new java.io.FileInputStream(f);
+        int b1 = fi.read(), b2 = fi.read();
+        fi.close();
+        if (b1 != 'P' || b2 != 'K') {
+            sendJson(out, new JSONObject().put("error", "That doesn't look like an APK file"));
+            return;
+        }
+        Live.updateNote = "Uploaded APK received";
+        sendJson(out, state());
+        out.flush();
+        Updater.install(app, f, "the uploaded APK");
     }
 
     private byte[] page() throws Exception {
@@ -241,6 +286,8 @@ public final class WebServer {
         j.put("chgSupported", ChargeLimiter.supported());
         j.put("chgNote", Live.chargeNote);
         j.put("powerReport", Live.powerReport);
+        j.put(Prefs.AUTO_UPDATE, p.autoUpdate);
+        j.put("updateNote", Live.updateNote);
         j.put("ip", Status.ip(app) == null ? "" : Status.ip(app));
         j.put("time", System.currentTimeMillis());
         return j;
@@ -258,7 +305,7 @@ public final class WebServer {
         if (j.has(Prefs.ORIENT)) e.putInt(Prefs.ORIENT, Prefs.clamp(j.optInt(Prefs.ORIENT), 0, 2));
         if (j.has(Prefs.GLOW_STR)) e.putInt(Prefs.GLOW_STR, Prefs.clamp(j.optInt(Prefs.GLOW_STR), 1, 100));
         String[] bools = {Prefs.H24, Prefs.AMPM, Prefs.BLINK, Prefs.SHIFT, Prefs.AUTO_ON,
-                Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW};
+                Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW, Prefs.AUTO_UPDATE};
         for (String k : bools) if (j.has(k)) e.putBoolean(k, j.optBoolean(k));
         if (j.has(Prefs.AUTO_MIN)) e.putInt(Prefs.AUTO_MIN, Prefs.clamp(j.optInt(Prefs.AUTO_MIN), 1, 100));
         if (j.has(Prefs.AUTO_MAX)) e.putInt(Prefs.AUTO_MAX, Prefs.clamp(j.optInt(Prefs.AUTO_MAX), 1, 100));

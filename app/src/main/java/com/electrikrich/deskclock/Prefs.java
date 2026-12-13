@@ -33,7 +33,9 @@ public final class Prefs {
     public static final String GLOW_AM_COL = "glowAmCol"; // AM glow, bottom-left
     public static final String GLOW_PM_COL = "glowPmCol"; // PM glow, top-right
     public static final String GLOW_STR = "glowStr";      // glow strength %
-    public static final String WEB_ON = "webOn";          // web settings page on port 8080
+    public static final String AUTO_UPDATE = "autoUpdate"; // check GitHub for a new release daily (~3 am)
+    public static final String UPD_LAST = "updLast";       // internal: time of the last check
+    public static final String WEB_ON = "webOn";         // web settings page on port 8080
     public static final String WEB_PASS = "webPass";      // optional page password ("" = none)
     public static final String CHG_ON = "chgOn";          // charge limit on/off
     public static final String CHG_STOP = "chgStop";      // stop charging at this %
@@ -50,7 +52,7 @@ public final class Prefs {
     public final int orient;
     public final int autoMin, autoMax, manualBri;
     public final float darkLux, brightLux;
-    public final boolean webOn, chgOn, glow;
+    public final boolean webOn, chgOn, glow, autoUpdate;
     public final int glowAmCol, glowPmCol, glowStr;
     public final int lblX, lblY, lblSize;
     public final String webPass;
@@ -81,6 +83,7 @@ public final class Prefs {
         glowAmCol = p.getInt(GLOW_AM_COL, 0xFFFFD24A);   // sunrise yellow
         glowPmCol = p.getInt(GLOW_PM_COL, 0xFFFF7A1A);   // evening orange
         glowStr = clamp(p.getInt(GLOW_STR, 35), 1, 100);
+        autoUpdate = p.getBoolean(AUTO_UPDATE, true);
         webOn = p.getBoolean(WEB_ON, true);
         webPass = p.getString(WEB_PASS, DEFAULT_WEB_PASS);
         chgOn = p.getBoolean(CHG_ON, false);

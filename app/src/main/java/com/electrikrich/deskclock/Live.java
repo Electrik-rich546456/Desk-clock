@@ -10,6 +10,8 @@ public final class Live {
     public static volatile String powerReport = "";
     /** Last charge limit action, for the web page. */
     public static volatile String chargeNote = "";
+    /** Last update check / install message, for the web page. */
+    public static volatile String updateNote = "";
 
     private Live() { }
 }

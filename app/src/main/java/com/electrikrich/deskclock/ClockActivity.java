@@ -57,7 +57,10 @@ public class ClockActivity extends Activity implements SensorEventListener {
         @Override
         public void run() {
             new Thread(new Runnable() {
-                @Override public void run() { ChargeLimiter.check(getApplicationContext()); }
+                @Override public void run() {
+                    ChargeLimiter.check(getApplicationContext());
+                    Updater.maybeAuto(getApplicationContext());
+                }
             }, "charge").start();
             handler.postDelayed(this, 60 * 1000);
         }

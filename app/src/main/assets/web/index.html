@@ -82,6 +82,13 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div class="btns"><button class="g" id="pwrBtn" onclick="power()">Apply power saving now</button></div>
 <pre id="pwrReport"></pre></section>
 
+<section><h2>Updates</h2>
+<div class="r"><label for="autoUpdate">Update automatically<small>Checks GitHub once a day, about 3 am, and installs a newer version</small></label><input type="checkbox" id="autoUpdate"></div>
+<div class="btns"><button class="g" id="updBtn" onclick="checkUpd()">Check for updates now</button></div>
+<div class="r"><label for="apk">Upload an APK<small>From the Releases page. Use this if the phone can't reach GitHub</small></label><input type="file" id="apk" accept=".apk" style="max-width:50%"></div>
+<div class="btns"><button class="g" onclick="upload()">Install uploaded APK</button></div>
+<pre id="updNote"></pre></section>
+
 <section><h2>Phone</h2>
 <div class="kv">
 <b>Battery</b><span id="sBatt">-</span>
@@ -99,7 +106,7 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize"];
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -113,6 +120,7 @@ function fill(s,all){
   $("chgNote").textContent=s.chgSupported?(s.chgNote||"-"):"Not available on this phone";
   $("chgOn").disabled=!s.chgSupported;
   $("pwrReport").textContent=s.powerReport||"";
+  $("updNote").textContent=s.updateNote||"";
   $("sBatt").textContent=s.battPct+"%, "+(s.battMv/1000).toFixed(2)+" V, "+s.battStatus+" ("+s.plugged+")";
   $("sBattT").textContent=s.battTemp===null?"-":s.battTemp.toFixed(1)+" °C";
   $("sCpu").textContent=s.cpuTemp===null?"Not available":s.cpuTemp+" °C";
@@ -158,6 +166,13 @@ function changed(){
 function cal(w){api("/api/lightcal",{which:w}).then(function(s){if(s.error){toast(s.error);return}fill(s,false);toast(w==="dark"?"Dark level set":"Bright level set")})}
 function power(){var b=$("pwrBtn");b.disabled=true;b.textContent="Working... (allow root on the phone if asked)";
   api("/api/power",{}).then(function(s){fill(s,false);toast("Done")}).catch(function(){toast("Failed")}).then(function(){b.disabled=false;b.textContent="Apply power saving now"})}
+function checkUpd(){api("/api/update",{}).then(function(s){fill(s,false);toast("Checking - watch the message below")})}
+function upload(){var f=$("apk").files[0];if(!f){toast("Choose an APK file first");return}
+  $("updNote").textContent="Uploading "+f.name+"...";
+  fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/vnd.android.package-archive"},body:f})
+  .then(function(r){return r.json()}).then(function(s){if(s.error){toast(s.error);$("updNote").textContent=s.error;return}
+    fill(s,false);toast("Installing - the clock will restart");$("updNote").textContent="Installing "+f.name+". The page will reload in 20 seconds.";
+    setTimeout(function(){location.reload()},20000)}).catch(function(){toast("Upload failed")})}
 function savePass(){var p=$("newPass").value,c=$("clearPass").checked;
   if(!p&&!c){toast("Type a new password first");return}
   api("/api/save",{newPass:p,clearPass:c}).then(function(){toast(c?"Password removed":"Password saved - the browser will ask for it");$("newPass").value="";$("clearPass").checked=false;setTimeout(function(){location.reload()},1200)})}

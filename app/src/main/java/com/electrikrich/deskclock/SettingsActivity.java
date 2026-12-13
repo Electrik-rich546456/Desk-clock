@@ -144,6 +144,25 @@ public class SettingsActivity extends Activity implements SensorEventListener {
             list.addView(text("Status: " + (Live.chargeNote.length() == 0 ? "checked once a minute" : Live.chargeNote), 13));
         }
 
+        // ---- Updates ----
+        heading("Updates");
+        checkbox("Check for a new version every day (about 3 am) and install it", Prefs.AUTO_UPDATE, p.autoUpdate);
+        final TextView upd = text(Live.updateNote, 13);
+        list.addView(button("Check for updates now", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                upd.setText("Checking...");
+                new Thread(new Runnable() {
+                    @Override public void run() {
+                        Updater.checkAndInstall(SettingsActivity.this, true);
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() { upd.setText(Live.updateNote); }
+                        });
+                    }
+                }).start();
+            }
+        }));
+        list.addView(upd);
+
         // ---- Web page ----
         heading("Web settings page");
         checkbox("Web settings page on your network", Prefs.WEB_ON, p.webOn);

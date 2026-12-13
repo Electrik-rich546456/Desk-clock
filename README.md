@@ -22,6 +22,13 @@ While the clock is running it serves a settings page at `http://<phone-ip>:8080`
 - "Reset web password to the default" in the phone's settings screen puts it back if you forget it.
 - The page can be switched off in the phone's settings screen.
 
+## Updates
+
+- **Automatic:** once a day (about 3 am) the clock checks the GitHub releases and, if there's a newer build, downloads it and installs it with root (`pm install -r`), then restarts. Switch it off in settings if you prefer.
+- **Check now:** a button on the web page and in the phone's settings screen.
+- **Upload an APK:** on the web page. Use this if the phone can't reach GitHub (Android 4.4 may not trust newer HTTPS certificates).
+- Android only accepts an update signed with the same key, so only real Desk Clock builds can replace it. Without root, Android's installer opens and needs a tap.
+
 ## Charge limit (rooted Galaxy S2)
 
 For a clock that's always on its charger, charging can stop at a set level (default 80%) and start again at a lower one (default 60%), so the battery isn't held full all the time. It uses the S2 battery driver's factory test switch `/sys/class/power_supply/battery/batt_test_value`: writing `3` makes the driver report "overheat" and switch the charger off, `0` puts it back to normal. Turning the limit off or unplugging always restores normal charging. Off by default.
