@@ -1,0 +1,303 @@
+package com.electrikrich.deskclock;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.util.Base64;
+
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Small web settings page, like the ESP32 bedside clock's, on http://<phone-ip>:8080
+ *
+ *   GET  /              the page
+ *   GET  /api/state     settings + live status as JSON
+ *   POST /api/save      JSON of settings to change (applied to the clock straight away)
+ *   POST /api/lightcal  {"which":"dark"|"bright"}  use the current light reading
+ *   POST /api/power     run power saving, returns the report
+ *
+ * Optional HTTP Basic password (user "admin").
+ */
+public final class WebServer {
+
+    private static WebServer instance;
+
+    private final Context app;
+    private final ExecutorService pool = Executors.newFixedThreadPool(2);
+    private volatile ServerSocket server;
+    private volatile boolean running;
+
+    private WebServer(Context c) {
+        app = c.getApplicationContext();
+    }
+
+    /** Start or stop the server to match the setting. Safe to call often. */
+    public static synchronized void sync(Context c) {
+        boolean want = Prefs.load(c).webOn;
+        if (want && instance == null) {
+            instance = new WebServer(c);
+            instance.start();
+        } else if (!want && instance != null) {
+            instance.stop();
+            instance = null;
+        }
+    }
+
+    private void start() {
+        running = true;
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() { loop(); }
+        }, "web");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void stop() {
+        running = false;
+        try { if (server != null) server.close(); } catch (Exception ignored) { }
+        pool.shutdownNow();
+    }
+
+    private void loop() {
+        while (running) {
+            try {
+                server = new ServerSocket();
+                server.setReuseAddress(true);
+                server.bind(new InetSocketAddress(Prefs.WEB_PORT));
+                while (running) {
+                    final Socket s = server.accept();
+                    pool.execute(new Runnable() {
+                        @Override public void run() { handle(s); }
+                    });
+                }
+            } catch (Exception e) {
+                // port busy or socket closed: wait and retry unless stopped
+                try { if (server != null) server.close(); } catch (Exception ignored) { }
+                if (!running) return;
+                try { Thread.sleep(5000); } catch (InterruptedException ie) { return; }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ HTTP
+
+    private void handle(Socket s) {
+        try {
+            s.setSoTimeout(10000);
+            InputStream in = new BufferedInputStream(s.getInputStream());
+            String requestLine = readLine(in);
+            if (requestLine == null) return;
+            String[] parts = requestLine.split(" ");
+            if (parts.length < 2) return;
+            String method = parts[0];
+            String path = parts[1];
+            int q = path.indexOf('?');
+            if (q >= 0) path = path.substring(0, q);
+
+            Map<String, String> headers = new HashMap<String, String>();
+            String line;
+            while ((line = readLine(in)) != null && line.length() > 0) {
+                int c = line.indexOf(':');
+                if (c > 0) headers.put(line.substring(0, c).trim().toLowerCase(Locale.US), line.substring(c + 1).trim());
+            }
+            int len = 0;
+            try { len = Integer.parseInt(headers.containsKey("content-length") ? headers.get("content-length") : "0"); }
+            catch (NumberFormatException ignored) { }
+            len = Math.min(len, 64 * 1024);
+            byte[] body = new byte[len];
+            int off = 0;
+            while (off < len) {
+                int n = in.read(body, off, len - off);
+                if (n < 0) break;
+                off += n;
+            }
+
+            OutputStream out = s.getOutputStream();
+            if (!authorised(headers.get("authorization"))) {
+                send(out, 401, "text/plain", "Password needed".getBytes("UTF-8"),
+                        "WWW-Authenticate: Basic realm=\"Desk Clock\"\r\n");
+                return;
+            }
+            route(out, method, path, new String(body, 0, off, "UTF-8"));
+        } catch (Exception ignored) {
+        } finally {
+            try { s.close(); } catch (Exception ignored) { }
+        }
+    }
+
+    private boolean authorised(String header) {
+        String pass = Prefs.load(app).webPass;
+        if (pass == null || pass.length() == 0) return true;
+        if (header == null || !header.startsWith("Basic ")) return false;
+        try {
+            String dec = new String(Base64.decode(header.substring(6).trim(), Base64.DEFAULT), "UTF-8");
+            return dec.equals(Prefs.WEB_USER + ":" + pass);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void route(OutputStream out, String method, String path, String body) throws Exception {
+        if ("GET".equals(method) && ("/".equals(path) || "/index.html".equals(path))) {
+            send(out, 200, "text/html; charset=utf-8", page(), null);
+        } else if ("GET".equals(method) && "/api/state".equals(path)) {
+            sendJson(out, state());
+        } else if ("POST".equals(method) && "/api/save".equals(path)) {
+            save(new JSONObject(body.length() == 0 ? "{}" : body));
+            sendJson(out, state());
+        } else if ("POST".equals(method) && "/api/lightcal".equals(path)) {
+            JSONObject j = new JSONObject(body.length() == 0 ? "{}" : body);
+            float lux = Live.lux;
+            if (lux < 0) {
+                sendJson(out, new JSONObject().put("error", "No light reading yet - is the clock on screen?"));
+                return;
+            }
+            String key = "bright".equals(j.optString("which")) ? Prefs.BRIGHT_LUX : Prefs.DARK_LUX;
+            Prefs.sp(app).edit().putFloat(key, lux).apply();
+            sendJson(out, state());
+        } else if ("POST".equals(method) && "/api/power".equals(path)) {
+            final CountDownLatch done = new CountDownLatch(1);
+            PowerSaver.apply(app, new PowerSaver.Callback() {
+                @Override public void done(String report) {
+                    Live.powerReport = report;
+                    done.countDown();
+                }
+            });
+            done.await(30, TimeUnit.SECONDS);
+            sendJson(out, state());
+        } else {
+            send(out, 404, "text/plain", "Not found".getBytes("UTF-8"), null);
+        }
+    }
+
+    private byte[] page() throws Exception {
+        InputStream in = app.getAssets().open("web/index.html");
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+        in.close();
+        return b.toByteArray();
+    }
+
+    // ------------------------------------------------------------------ settings <-> JSON
+
+    private JSONObject state() throws Exception {
+        Prefs p = Prefs.load(app);
+        JSONObject j = new JSONObject();
+        j.put("version", Prefs.version(app));
+        j.put(Prefs.DIGIT_COL, hex(p.digitCol));
+        j.put(Prefs.BG_COL, hex(p.bgCol));
+        j.put(Prefs.H24, p.h24);
+        j.put(Prefs.AMPM, p.ampm);
+        j.put(Prefs.BLINK, p.blink);
+        j.put(Prefs.FLIP, p.flip);
+        j.put(Prefs.SHIFT, p.shift);
+        j.put(Prefs.AUTO_ON, p.autoOn);
+        j.put(Prefs.AUTO_MIN, p.autoMin);
+        j.put(Prefs.AUTO_MAX, p.autoMax);
+        j.put(Prefs.MANUAL_BRI, p.manualBri);
+        j.put(Prefs.DARK_LUX, Math.round(p.darkLux));
+        j.put(Prefs.BRIGHT_LUX, Math.round(p.brightLux));
+        j.put(Prefs.POWER_SAVE, p.powerSave);
+        j.put(Prefs.CHG_ON, p.chgOn);
+        j.put(Prefs.CHG_STOP, p.chgStop);
+        j.put(Prefs.CHG_START, p.chgStart);
+        j.put("hasPass", p.webPass.length() > 0);
+
+        // live status
+        j.put("lux", Live.lux < 0 ? JSONObject.NULL : Math.round(Live.lux));
+        j.put("backlight", Live.backlight < 0 ? JSONObject.NULL : Math.round(Live.backlight));
+        float cpu = Status.cpuTemp();
+        j.put("cpuTemp", Float.isNaN(cpu) ? JSONObject.NULL : Math.round(cpu * 10) / 10.0);
+        Status s = Status.read(app);
+        j.put("battPct", s.percent());
+        j.put("battMv", s.voltageMv);
+        j.put("battTemp", s.tempTenths <= -1000 ? JSONObject.NULL : s.tempTenths / 10.0);
+        j.put("battStatus", s.statusText());
+        j.put("plugged", s.pluggedText());
+        j.put("chgSupported", ChargeLimiter.supported());
+        j.put("chgNote", Live.chargeNote);
+        j.put("powerReport", Live.powerReport);
+        j.put("ip", Status.ip(app) == null ? "" : Status.ip(app));
+        j.put("time", System.currentTimeMillis());
+        return j;
+    }
+
+    private void save(JSONObject j) {
+        SharedPreferences.Editor e = Prefs.sp(app).edit();
+        if (j.has(Prefs.DIGIT_COL)) e.putInt(Prefs.DIGIT_COL, colour(j.optString(Prefs.DIGIT_COL), 0xFFFFFFFF));
+        if (j.has(Prefs.BG_COL)) e.putInt(Prefs.BG_COL, colour(j.optString(Prefs.BG_COL), 0xFF000000));
+        String[] bools = {Prefs.H24, Prefs.AMPM, Prefs.BLINK, Prefs.FLIP, Prefs.SHIFT, Prefs.AUTO_ON,
+                Prefs.POWER_SAVE, Prefs.CHG_ON};
+        for (String k : bools) if (j.has(k)) e.putBoolean(k, j.optBoolean(k));
+        if (j.has(Prefs.AUTO_MIN)) e.putInt(Prefs.AUTO_MIN, Prefs.clamp(j.optInt(Prefs.AUTO_MIN), 1, 100));
+        if (j.has(Prefs.AUTO_MAX)) e.putInt(Prefs.AUTO_MAX, Prefs.clamp(j.optInt(Prefs.AUTO_MAX), 1, 100));
+        if (j.has(Prefs.MANUAL_BRI)) e.putInt(Prefs.MANUAL_BRI, Prefs.clamp(j.optInt(Prefs.MANUAL_BRI), 1, 100));
+        if (j.has(Prefs.CHG_STOP)) e.putInt(Prefs.CHG_STOP, Prefs.clamp(j.optInt(Prefs.CHG_STOP), 30, 100));
+        if (j.has(Prefs.CHG_START)) e.putInt(Prefs.CHG_START, Prefs.clamp(j.optInt(Prefs.CHG_START), 20, 95));
+        String np = j.optString("newPass", "");
+        if (np.length() > 0) e.putString(Prefs.WEB_PASS, np);
+        if (j.optBoolean("clearPass", false)) e.putString(Prefs.WEB_PASS, "");
+        e.apply();
+        if (j.has(Prefs.CHG_ON) || j.has(Prefs.CHG_STOP) || j.has(Prefs.CHG_START)) {
+            new Thread(new Runnable() {
+                @Override public void run() { ChargeLimiter.check(app); }
+            }).start();
+        }
+    }
+
+    private static String hex(int c) {
+        return String.format(Locale.US, "#%06x", c & 0xFFFFFF);
+    }
+
+    private static int colour(String s, int fallback) {
+        try { return Color.parseColor(s) | 0xFF000000; } catch (Exception e) { return fallback; }
+    }
+
+    // ------------------------------------------------------------------ low level
+
+    private static String readLine(InputStream in) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        int c;
+        while ((c = in.read()) >= 0) {
+            if (c == '\n') break;
+            if (c != '\r') sb.append((char) c);
+            if (sb.length() > 8192) break;
+        }
+        return (c < 0 && sb.length() == 0) ? null : sb.toString();
+    }
+
+    private static void sendJson(OutputStream out, JSONObject j) throws Exception {
+        send(out, 200, "application/json; charset=utf-8", j.toString().getBytes("UTF-8"), null);
+    }
+
+    private static void send(OutputStream out, int code, String type, byte[] body, String extra) throws Exception {
+        String reason = code == 200 ? "OK" : code == 401 ? "Unauthorized" : "Not Found";
+        String head = "HTTP/1.1 " + code + " " + reason + "\r\n"
+                + "Content-Type: " + type + "\r\n"
+                + "Content-Length: " + body.length + "\r\n"
+                + "Cache-Control: no-store\r\n"
+                + "Connection: close\r\n"
+                + (extra == null ? "" : extra)
+                + "\r\n";
+        out.write(head.getBytes("ISO-8859-1"));
+        out.write(body);
+        out.flush();
+    }
+}

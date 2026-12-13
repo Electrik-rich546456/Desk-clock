@@ -115,6 +115,7 @@ public class SettingsActivity extends Activity implements SensorEventListener {
                 report.setText("Working... (allow root if asked)");
                 PowerSaver.apply(SettingsActivity.this, new PowerSaver.Callback() {
                     @Override public void done(final String r) {
+                        Live.powerReport = r;
                         runOnUiThread(new Runnable() {
                             @Override public void run() { report.setText(r); }
                         });
@@ -123,6 +124,34 @@ public class SettingsActivity extends Activity implements SensorEventListener {
             }
         }));
         list.addView(report);
+
+        // ---- Charge limit ----
+        heading("Charge limit");
+        if (!ChargeLimiter.supported()) {
+            list.addView(text("Not available on this phone (no charging switch found).", 14));
+        } else {
+            checkbox("Limit charging - keeps the battery part-charged so it lasts longer on a charger all the time. Needs root.",
+                    Prefs.CHG_ON, p.chgOn);
+            percentSlider("Stop charging at", Prefs.CHG_STOP, p.chgStop);
+            percentSlider("Start charging again at (at least 5% lower)", Prefs.CHG_START, p.chgStart);
+            list.addView(text("Status: " + (Live.chargeNote.length() == 0 ? "checked once a minute" : Live.chargeNote), 13));
+        }
+
+        // ---- Web page ----
+        heading("Web settings page");
+        checkbox("Web settings page on your network", Prefs.WEB_ON, p.webOn);
+        String addr = Status.webAddress(this);
+        list.addView(text(addr == null ? "Connect to Wi-Fi to use the web page." : "Open " + addr + " in a browser.", 14));
+        list.addView(text(p.webPass.length() == 0
+                ? "No password set - anyone on your network can change the clock."
+                : "User name: " + Prefs.WEB_USER + ". Change or remove the password on the web page.", 13));
+        list.addView(button("Reset web password to the default", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                sp.edit().putString(Prefs.WEB_PASS, Prefs.DEFAULT_WEB_PASS).apply();
+                android.widget.Toast.makeText(SettingsActivity.this,
+                        "Password reset to " + Prefs.DEFAULT_WEB_PASS, android.widget.Toast.LENGTH_LONG).show();
+            }
+        }));
 
         // ---- Phone ----
         heading("Phone");

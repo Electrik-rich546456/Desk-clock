@@ -24,11 +24,25 @@ public final class Prefs {
     public static final String BRIGHT_LUX = "brightLux";  // sensor reading that means "bright room"
     public static final String MANUAL_BRI = "manualBri";  // % backlight when automatic is off
     public static final String POWER_SAVE = "powerSave";
+    public static final String WEB_ON = "webOn";          // web settings page on port 8080
+    public static final String WEB_PASS = "webPass";      // optional page password ("" = none)
+    public static final String CHG_ON = "chgOn";          // charge limit on/off
+    public static final String CHG_STOP = "chgStop";      // stop charging at this %
+    public static final String CHG_START = "chgStart";    // start charging again at this %
+    public static final String CHG_PAUSED = "chgPaused";  // internal: limit is holding charging off
+
+    public static final int WEB_PORT = 8080;
+    public static final String WEB_USER = "admin";
+    /** Starting page password. Change it from the web page or the phone's settings screen. */
+    public static final String DEFAULT_WEB_PASS = "supersafeclockpasss1234";
 
     public final int digitCol, bgCol;
     public final boolean h24, ampm, blink, flip, shift, autoOn, powerSave;
     public final int autoMin, autoMax, manualBri;
     public final float darkLux, brightLux;
+    public final boolean webOn, chgOn;
+    public final String webPass;
+    public final int chgStop, chgStart;
 
     private Prefs(Context c, SharedPreferences p) {
         digitCol = p.getInt(DIGIT_COL, 0xFFFFFFFF);
@@ -48,6 +62,18 @@ public final class Prefs {
         if (b < d + 1f) b = d + 1f;
         darkLux = d;
         brightLux = b;
+        webOn = p.getBoolean(WEB_ON, true);
+        webPass = p.getString(WEB_PASS, DEFAULT_WEB_PASS);
+        chgOn = p.getBoolean(CHG_ON, false);
+        int stop = clamp(p.getInt(CHG_STOP, 80), 30, 100);
+        int start = clamp(p.getInt(CHG_START, 60), 20, 95);
+        if (start > stop - 5) start = stop - 5;
+        chgStop = stop;
+        chgStart = start;
+    }
+
+    public static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
     }
 
     public static SharedPreferences sp(Context c) {

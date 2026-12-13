@@ -2,6 +2,7 @@ package com.electrikrich.deskclock;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -51,6 +52,31 @@ public class ClockActivity extends Activity implements SensorEventListener {
         }
     };
 
+    /** Charge limit check once a minute, even when another screen is open. */
+    private final Runnable chargeTick = new Runnable() {
+        @Override
+        public void run() {
+            new Thread(new Runnable() {
+                @Override public void run() { ChargeLimiter.check(getApplicationContext()); }
+            }, "charge").start();
+            handler.postDelayed(this, 60 * 1000);
+        }
+    };
+
+    /** Settings changed (on the phone or from the web page): apply them straight away. */
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener =
+            new SharedPreferences.OnSharedPreferenceChangeListener() {
+                @Override
+                public void onSharedPreferenceChanged(SharedPreferences sp, String key) {
+                    handler.post(new Runnable() {
+                        @Override public void run() {
+                            applyPrefs();
+                            WebServer.sync(ClockActivity.this);
+                        }
+                    });
+                }
+            };
+
     /** Eases the backlight toward its target so it never jumps or flickers. */
     private final Runnable dimmer = new Runnable() {
         @Override
@@ -89,6 +115,27 @@ public class ClockActivity extends Activity implements SensorEventListener {
 
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         if (sensorManager != null) lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
+
+        prefs = Prefs.load(this);
+        Prefs.sp(this).registerOnSharedPreferenceChangeListener(prefsListener);
+        WebServer.sync(this);
+        handler.postDelayed(chargeTick, 5000);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        Prefs.sp(this).unregisterOnSharedPreferenceChangeListener(prefsListener);
+        handler.removeCallbacks(chargeTick);
+    }
+
+    private void applyPrefs() {
+        prefs = Prefs.load(this);
+        clock.setColours(prefs.digitCol, prefs.bgCol);
+        setRequestedOrientation(prefs.flip
+                ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        lastShiftMinute = -1;
     }
 
     private float target() {
@@ -98,6 +145,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
 
     private void setBacklight(float percent) {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
+        Live.backlight = percent;
         float v = Math.max(0.01f, Math.min(1f, percent / 100f));   // never 0: some phones turn the screen off at 0
         if (Math.abs(lp.screenBrightness - v) > 0.001f) {
             lp.screenBrightness = v;
@@ -141,6 +189,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
     @Override
     public void onSensorChanged(SensorEvent event) {
         lux = event.values[0];
+        Live.lux = lux;
     }
 
     @Override
@@ -163,17 +212,15 @@ public class ClockActivity extends Activity implements SensorEventListener {
     @Override
     protected void onResume() {
         super.onResume();
-        prefs = Prefs.load(this);       // pick up anything changed in Settings
-        clock.setColours(prefs.digitCol, prefs.bgCol);
-        setRequestedOrientation(prefs.flip
-                ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-        lastShiftMinute = -1;
+        applyPrefs();                   // pick up anything changed in Settings
         hideSystemUi();
+        WebServer.sync(this);
 
         if (prefs.powerSave && !powerSaveDone) {
             powerSaveDone = true;
-            PowerSaver.apply(this, null);
+            PowerSaver.apply(this, new PowerSaver.Callback() {
+                @Override public void done(String report) { Live.powerReport = report; }
+            });
         }
 
         handler.post(ticker);

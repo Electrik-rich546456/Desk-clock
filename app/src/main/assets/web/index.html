@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desk Clock</title>
+<style>
+:root{--bg:#0e1013;--card:#171a20;--line:#272c36;--tx:#e9ebf0;--mut:#8a92a3;--acc:#4da3ff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:600px;margin:0 auto;padding:16px 16px 56px}
+header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+h1{font-size:1.25rem;margin:0}
+#ver{color:var(--mut);font-size:.9rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin-bottom:14px}
+h2{font-size:.72rem;letter-spacing:.09em;text-transform:uppercase;color:var(--mut);margin:12px 0 4px}
+.r{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);min-height:48px}
+h2+.r{border-top:0}
+.r label{flex:1}
+.r small{display:block;color:var(--mut);font-size:.78rem}
+.v{color:var(--mut);font-variant-numeric:tabular-nums;text-align:right;min-width:3.5em}
+input[type=color]{width:56px;height:34px;border:1px solid var(--line);border-radius:8px;background:none;padding:2px}
+input[type=range]{width:40%;accent-color:var(--acc)}
+input[type=password]{background:#0e1013;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;max-width:58%}
+input[type=checkbox]{width:44px;height:26px;appearance:none;-webkit-appearance:none;background:#2b303b;border-radius:13px;position:relative;transition:.15s;flex:none;margin:0}
+input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#cfd3dc;transition:.15s}
+input[type=checkbox]:checked{background:var(--acc)}
+input[type=checkbox]:checked::after{left:21px;background:#fff}
+input:disabled{opacity:.4}
+button{font:inherit;background:var(--acc);color:#06121f;border:0;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
+button.g{background:#252a34;color:var(--tx)}
+.btns{display:flex;gap:10px;flex-wrap:wrap;padding:10px 0}
+.pv{margin:10px 0 6px;aspect-ratio:16/7;border-radius:8px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font:300 clamp(48px,18vw,110px) ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;padding:10px 0;font-variant-numeric:tabular-nums}
+.kv b{font-weight:400;color:var(--mut)}
+pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin:0 0 10px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#e9ebf0;color:#111;padding:8px 16px;border-radius:20px;opacity:0;transition:.2s;pointer-events:none;max-width:90%}
+#toast.on{opacity:1}
+</style></head><body><main>
+<header><h1>Desk Clock</h1><span id="ver"></span></header>
+
+<section><h2>Preview</h2>
+<div class="pv" id="pv">12:34</div>
+<small style="color:var(--mut)">Changes show on the clock straight away.</small>
+<div style="height:8px"></div></section>
+
+<section><h2>Colours</h2>
+<div class="r"><label for="digitCol">Digits</label><input type="color" id="digitCol"></div>
+<div class="r"><label for="bgCol">Background</label><input type="color" id="bgCol"></div></section>
+
+<section><h2>Brightness</h2>
+<div class="r"><label for="autoOn">Automatic brightness<small>Dims in proportion to the room light, never below "Darkest it goes"</small></label><input type="checkbox" id="autoOn"></div>
+<div class="r"><label for="autoMin">Darkest it goes<small>Lights off. Stays visible</small></label><span class="v" id="autoMinV"></span><input type="range" id="autoMin" min="1" max="100"></div>
+<div class="r"><label for="autoMax">Brightest it goes</label><span class="v" id="autoMaxV"></span><input type="range" id="autoMax" min="1" max="100"></div>
+<div class="r"><label for="manualBri">Brightness when automatic is off</label><span class="v" id="manualBriV"></span><input type="range" id="manualBri" min="1" max="100"></div>
+<div class="r"><label>Light now<small id="calText"></small></label><span class="v" id="luxNow">-</span></div>
+<div class="btns"><button class="g" onclick="cal('dark')">Set dark now</button><button class="g" onclick="cal('bright')">Set bright now</button></div>
+<small style="color:var(--mut)">Press "Set dark now" with the lights off and "Set bright now" with them on.</small>
+<div style="height:8px"></div></section>
+
+<section><h2>Display</h2>
+<div class="r"><label for="h24">24-hour time</label><input type="checkbox" id="h24"></div>
+<div class="r"><label for="ampm">AM / PM dot<small>12-hour only: top = AM, bottom = PM</small></label><input type="checkbox" id="ampm"></div>
+<div class="r"><label for="blink">Blinking colon</label><input type="checkbox" id="blink"></div>
+<div class="r"><label for="flip">Upside down</label><input type="checkbox" id="flip"></div>
+<div class="r"><label for="shift">Move digits slightly each minute<small>Stops screen burn-in</small></label><input type="checkbox" id="shift"></div></section>
+
+<section><h2>Charge limit</h2>
+<div class="r"><label for="chgOn">Limit charging<small id="chgHelp">Keeps the battery part-charged so it lasts longer on a charger all the time. Needs root.</small></label><input type="checkbox" id="chgOn"></div>
+<div class="r"><label for="chgStop">Stop charging at</label><span class="v" id="chgStopV"></span><input type="range" id="chgStop" min="30" max="100"></div>
+<div class="r"><label for="chgStart">Start again at</label><span class="v" id="chgStartV"></span><input type="range" id="chgStart" min="20" max="95"></div>
+<div class="r"><label>Status</label><span class="v" id="chgNote" style="min-width:0"></span></div></section>
+
+<section><h2>Power saving</h2>
+<div class="r"><label for="powerSave">Turn off radios when the clock starts<small>Mobile, Bluetooth, GPS and NFC. Wi-Fi stays on. Most of it needs root</small></label><input type="checkbox" id="powerSave"></div>
+<div class="btns"><button class="g" id="pwrBtn" onclick="power()">Apply power saving now</button></div>
+<pre id="pwrReport"></pre></section>
+
+<section><h2>Phone</h2>
+<div class="kv">
+<b>Battery</b><span id="sBatt">-</span>
+<b>Battery temp</b><span id="sBattT">-</span>
+<b>CPU temp</b><span id="sCpu">-</span>
+<b>Backlight</b><span id="sBl">-</span>
+<b>Address</b><span id="sIp">-</span>
+</div></section>
+
+<section><h2>Page password</h2>
+<div class="r"><label for="newPass">New password<small>User name is admin. Leave empty to keep the current one</small></label><input type="password" id="newPass" autocomplete="new-password"></div>
+<div class="r"><label for="clearPass">Remove the password<small>Anyone on your network could then change the clock</small></label><input type="checkbox" id="clearPass"></div>
+<div class="btns"><button onclick="savePass()">Save password</button></div></section>
+</main>
+<div id="toast"></div>
+<script>
+var S={}, timer=null, busy=false;
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","flip","shift","chgOn","chgStop","chgStart","powerSave"];
+function $(i){return document.getElementById(i)}
+function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
+function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+function fill(s,all){
+  S=s;
+  $("ver").textContent="v"+s.version;
+  if(all){ids.forEach(function(k){var e=$(k);if(e.type==="checkbox")e.checked=!!s[k];else e.value=s[k]});}
+  labels();
+  $("luxNow").textContent=s.lux===null?"-":s.lux+" lux";
+  $("calText").textContent="Dark room = "+s.darkLux+" lux, bright room = "+s.brightLux+" lux";
+  $("chgNote").textContent=s.chgSupported?(s.chgNote||"-"):"Not available on this phone";
+  $("chgOn").disabled=!s.chgSupported;
+  $("pwrReport").textContent=s.powerReport||"";
+  $("sBatt").textContent=s.battPct+"%, "+(s.battMv/1000).toFixed(2)+" V, "+s.battStatus+" ("+s.plugged+")";
+  $("sBattT").textContent=s.battTemp===null?"-":s.battTemp.toFixed(1)+" °C";
+  $("sCpu").textContent=s.cpuTemp===null?"Not available":s.cpuTemp+" °C";
+  $("sBl").textContent=s.backlight===null?"-":s.backlight+"%";
+  $("sIp").textContent=s.ip?s.ip+":8080":"-";
+}
+function labels(){
+  $("autoMinV").textContent=$("autoMin").value+"%";
+  $("autoMaxV").textContent=$("autoMax").value+"%";
+  $("manualBriV").textContent=$("manualBri").value+"%";
+  $("chgStopV").textContent=$("chgStop").value+"%";
+  $("chgStartV").textContent=$("chgStart").value+"%";
+  var pv=$("pv");pv.style.color=$("digitCol").value;pv.style.background=$("bgCol").value;
+  var d=new Date(),h=d.getHours(),m=("0"+d.getMinutes()).slice(-2);
+  if(!$("h24").checked){h=h%12||12;}else{h=("0"+h).slice(-2);}
+  pv.textContent=h+":"+m;
+  ["autoMin","autoMax"].forEach(function(k){$(k).disabled=!$("autoOn").checked});
+  ["chgStop","chgStart"].forEach(function(k){$(k).disabled=!$("chgOn").checked||!S.chgSupported});
+}
+function collect(){var o={};ids.forEach(function(k){var e=$(k);o[k]=e.type==="checkbox"?e.checked:(e.type==="range"?parseInt(e.value,10):e.value)});return o}
+function changed(){
+  // keep "start again" at least 5% below "stop"
+  var a=parseInt($("chgStop").value,10),b=parseInt($("chgStart").value,10);
+  if(b>a-5)$("chgStart").value=Math.max(20,a-5);
+  labels();busy=true;clearTimeout(timer);
+  timer=setTimeout(function(){api("/api/save",collect()).then(function(s){fill(s,false);busy=false;toast("Saved")}).catch(function(){busy=false;toast("Couldn't save")})},300);
+}
+function cal(w){api("/api/lightcal",{which:w}).then(function(s){if(s.error){toast(s.error);return}fill(s,false);toast(w==="dark"?"Dark level set":"Bright level set")})}
+function power(){var b=$("pwrBtn");b.disabled=true;b.textContent="Working... (allow root on the phone if asked)";
+  api("/api/power",{}).then(function(s){fill(s,false);toast("Done")}).catch(function(){toast("Failed")}).then(function(){b.disabled=false;b.textContent="Apply power saving now"})}
+function savePass(){var p=$("newPass").value,c=$("clearPass").checked;
+  if(!p&&!c){toast("Type a new password first");return}
+  api("/api/save",{newPass:p,clearPass:c}).then(function(){toast(c?"Password removed":"Password saved - the browser will ask for it");$("newPass").value="";$("clearPass").checked=false;setTimeout(function(){location.reload()},1200)})}
+ids.forEach(function(k){var e=$(k);e.addEventListener(e.type==="range"?"input":"change",changed)});
+api("/api/state").then(function(s){fill(s,true)});
+setInterval(function(){if(!busy)api("/api/state").then(function(s){fill(s,false)}).catch(function(){})},3000);
+</script></body></html>

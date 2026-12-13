@@ -14,6 +14,18 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
   - Power saving on start, or **Apply power saving now** with a report of what worked
 - Back button does nothing. Runs on Android 4.1 and up with no extra libraries.
 
+## Web settings page
+
+While the clock is running it serves a settings page at `http://<phone-ip>:8080` (the address is shown in the phone's settings screen). It has the same settings as the phone, live light, battery and CPU temperature readings, and the power-saving button.
+
+- User name `admin`, starting password `supersafeclockpasss1234`. Change it on the page. This repo is public, so anyone who reads it knows the default.
+- "Reset web password to the default" in the phone's settings screen puts it back if you forget it.
+- The page can be switched off in the phone's settings screen.
+
+## Charge limit (rooted Galaxy S2)
+
+For a clock that's always on its charger, charging can stop at a set level (default 80%) and start again at a lower one (default 60%), so the battery isn't held full all the time. It uses the S2 battery driver's factory test switch `/sys/class/power_supply/battery/batt_test_value`: writing `3` makes the driver report "overheat" and switch the charger off, `0` puts it back to normal. Turning the limit off or unplugging always restores normal charging. Off by default.
+
 ## Versions
 
 The version is visible in three places:
