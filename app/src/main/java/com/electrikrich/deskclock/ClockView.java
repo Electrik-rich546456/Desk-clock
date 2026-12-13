@@ -23,6 +23,7 @@ public class ClockView extends View {
     private static final float COLON_W = 0.45f;   // space taken by the colon
     private static final float SEG_T = 0.19f;     // segment thickness
     private static final float SEG_GAP = 0.025f;  // tiny gap between segments
+    private static final float DOT_W = 0.19f;     // AM/PM dot diameter
 
     private final Paint segPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -59,30 +60,42 @@ public class ClockView extends View {
         canvas.drawColor(bgColour);
 
         float w = getWidth(), h = getHeight();
-        // total width in digit-width units: 4 digits, 2 gaps, colon area
-        float unitsW = 4f + 2f * GAP + COLON_W + 2f * GAP;
-        // leave room under the digits for the AM/PM dot row
-        float dw = Math.min(w * 0.96f / unitsW, h * 0.92f / DIGIT_H);
+
+        // Width of the full "88:88" in digit-width units:
+        // 4 digits + gap after digits 1 and 3 + gap, colon, gap in the middle.
+        float fullW = 4f + 2f * GAP + GAP + COLON_W + GAP;
+        // Room for the AM/PM dot on BOTH sides, so the digits stay centred and the dot always fits.
+        // (Only reserved when the dot is in use, so 24-hour mode keeps the biggest digits.)
+        float dotSlot = amPm != 0 ? GAP + DOT_W : 0f;
+        // Digit size stays the same whether or not the first digit is blank, so it never jumps.
+        float dw = Math.min(w * 0.96f / (fullW + 2f * dotSlot), h * 0.92f / DIGIT_H);
         float dh = dw * DIGIT_H;
-        float totalW = dw * unitsW;
-        float x = (w - totalW) / 2f;
         float y = (h - dh) / 2f;
 
+        // 12-hour times like " 4:55" have a blank first digit: centre only what's visible.
+        boolean firstBlank = digits[0] == -1;
+        float shownW = firstBlank ? fullW - 1f - GAP : fullW;
+        float x = (w - shownW * dw) / 2f;
+
         for (int i = 0; i < 4; i++) {
+            if (i == 0 && firstBlank) continue;
             drawDigit(canvas, x, y, dw, dh, digits[i]);
-            x += dw + dw * GAP;
+            x += dw;
             if (i == 1) {
+                x += dw * GAP;
                 if (colonOn) drawColon(canvas, x, y, dw, dh);
                 x += dw * (COLON_W + GAP);
+            } else if (i < 3) {
+                x += dw * GAP;
             }
         }
 
         if (amPm != 0) {
-            // small indicator dot next to the last digit: top = AM, bottom = PM
-            float r = dw * SEG_T * 0.45f;
-            float cx = x - dw * GAP / 2f + r * 0.4f;
+            // indicator dot just right of the last digit: top = AM, bottom = PM
+            float r = dw * DOT_W / 2f;
+            float cx = x + dw * GAP + r;
             float cy = (amPm == 1) ? y + r : y + dh - r;
-            if (cx + r <= w) canvas.drawCircle(cx, cy, r, segPaint);
+            canvas.drawCircle(cx, cy, r, segPaint);
         }
     }
 
