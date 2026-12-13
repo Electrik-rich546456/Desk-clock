@@ -96,6 +96,12 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         checkbox("Ambient background (slow drifting colour)", Prefs.AMBIENT, p.ambient);
         percentSlider("Ambient strength", Prefs.AMBIENT_STR, p.ambientStr);
 
+        heading("Music");
+        checkbox("React to music (listens through the microphone; nothing is recorded or sent)", Prefs.MUSIC, p.music);
+        percentSlider("Sensitivity", Prefs.MUSIC_SENS, p.musicSens);
+        percentSlider("Bass knocks the digits (strength)", Prefs.MUSIC_KNOCK, p.musicKnock);
+        percentSlider("Background pulse (strength)", Prefs.MUSIC_PULSE, Math.max(1, p.musicPulse));
+
         // ---- Brightness ----
         heading("Brightness");
         if (lightSensor == null) list.addView(text("No light sensor found on this phone.", 14));

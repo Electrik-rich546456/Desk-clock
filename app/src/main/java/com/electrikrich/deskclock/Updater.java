@@ -23,7 +23,6 @@ import java.util.Calendar;
 import java.util.List;
 
 import javax.net.ssl.HttpsURLConnection;
-import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -66,7 +65,7 @@ public final class Updater {
         Prefs.sp(app).edit().putLong(Prefs.UPD_LAST, System.currentTimeMillis()).apply();
         try {
             Live.updateNote = "Checking GitHub...";
-            JSONObject rel = new JSONObject(new String(get(LATEST), "UTF-8"));
+            JSONObject rel = new JSONObject(new String(get(app, LATEST), "UTF-8"));
             String tag = rel.optString("tag_name", "");
             int latestCode = buildNumber(tag);
             int mine = myVersionCode(app);
@@ -84,12 +83,12 @@ public final class Updater {
             Live.updateNote = "Downloading " + tag + "...";
             File f = new File(app.getCacheDir(), "update.apk");
             OutputStream out = new FileOutputStream(f);
-            out.write(get(url));
+            out.write(get(app, url));
             out.close();
             install(app, f, tag);
         } catch (javax.net.ssl.SSLException e) {
-            Live.updateNote = "Couldn't connect to GitHub securely (this Android version may be too old for its certificates). "
-                    + "Use \"Upload an APK\" on the web page instead.";
+            Live.updateNote = "Couldn't connect to GitHub securely (" + SecureHttps.engine + "): "
+                    + e.getMessage() + ". Use \"Upload an APK\" on the web page instead.";
         } catch (Exception e) {
             Live.updateNote = "Update check failed: " + e.getClass().getSimpleName()
                     + (e.getMessage() == null ? "" : " - " + e.getMessage());
@@ -158,10 +157,10 @@ public final class Updater {
 
     // ------------------------------------------------------------------ HTTPS (with TLS 1.2 on Android 4.x)
 
-    private static byte[] get(String url) throws Exception {
+    private static byte[] get(Context app, String url) throws Exception {
         for (int hop = 0; hop < 5; hop++) {
             HttpsURLConnection c = (HttpsURLConnection) new URL(url).openConnection();
-            c.setSSLSocketFactory(Tls12.factory());
+            c.setSSLSocketFactory(SecureHttps.factory(app));
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
@@ -192,19 +191,9 @@ public final class Updater {
 
     /** Android 4.1-4.4 support TLS 1.2 but leave it switched off by default; GitHub needs it. */
     static final class Tls12 extends SSLSocketFactory {
-        private static SSLSocketFactory instance;
         private final SSLSocketFactory base;
 
-        private Tls12(SSLSocketFactory base) { this.base = base; }
-
-        static synchronized SSLSocketFactory factory() throws Exception {
-            if (instance == null) {
-                SSLContext ctx = SSLContext.getInstance("TLS");
-                ctx.init(null, null, null);
-                instance = new Tls12(ctx.getSocketFactory());
-            }
-            return instance;
-        }
+        Tls12(SSLSocketFactory base) { this.base = base; }
 
         private Socket on(Socket s) {
             if (s instanceof SSLSocket) {

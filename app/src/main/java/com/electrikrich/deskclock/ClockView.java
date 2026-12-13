@@ -61,6 +61,24 @@ public class ClockView extends View {
     // AM/PM label
     private int lblX = 88, lblY = 88, lblSize = 12;
 
+    // music: each digit is a little spring that bass hits knock about; mids/highs pulse the background
+    private boolean musicOn = false;
+    private int knockStr = 50, pulseStr = 40;
+    private final float[] offX = new float[4], offY = new float[4], rot = new float[4];
+    private final float[] velX = new float[4], velY = new float[4], velR = new float[4];
+    private final java.util.Random rnd = new java.util.Random();
+    private long lastFrame = 0;
+    private float lastDw = 100f;
+    private final Paint pulsePaint = new Paint();
+    private final Runnable musicFrame = new Runnable() {
+        @Override public void run() {
+            if (!musicOn) return;
+            boolean active = AudioReactor.bassHit || AudioReactor.mid > 0.01f || AudioReactor.high > 0.01f || moving();
+            if (active) invalidate();
+            postDelayed(this, active ? 33 : 120);   // ~30 fps while there's music, idle check otherwise
+        }
+    };
+
     // AM/PM glow
     private boolean glowOn = false;
     private int glowAm, glowPm, glowStr = 35, glowShaderKey = -1;
@@ -100,6 +118,65 @@ public class ClockView extends View {
             glowStr = strength;
             glowShaderKey = -1;
             invalidate();
+        }
+    }
+
+    public void setMusic(boolean on, int knock, int pulse) {
+        knockStr = knock;
+        pulseStr = pulse;
+        if (on == musicOn) return;
+        musicOn = on;
+        removeCallbacks(musicFrame);
+        if (on) post(musicFrame);
+        else {
+            for (int i = 0; i < 4; i++) offX[i] = offY[i] = rot[i] = velX[i] = velY[i] = velR[i] = 0f;
+            invalidate();
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        removeCallbacks(musicFrame);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (musicOn) post(musicFrame);
+    }
+
+    private boolean moving() {
+        for (int i = 0; i < 4; i++) {
+            if (Math.abs(offX[i]) > 0.3f || Math.abs(offY[i]) > 0.3f || Math.abs(rot[i]) > 0.1f
+                    || Math.abs(velX[i]) > 2f || Math.abs(velY[i]) > 2f) return true;
+        }
+        return false;
+    }
+
+    /** Spring physics for the digits: kicks from the bass, then they settle back. */
+    private void stepMusic() {
+        long now = SystemClock.uptimeMillis();
+        float dt = lastFrame == 0 ? 0.033f : Math.min(0.05f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        if (AudioReactor.bassHit) {
+            AudioReactor.bassHit = false;
+            float k = knockStr / 50f * (0.5f + AudioReactor.bass) * lastDw;
+            for (int i = 0; i < 4; i++) {
+                double a = rnd.nextDouble() * Math.PI * 2;
+                velX[i] += (float) Math.cos(a) * k * (2.5f + rnd.nextFloat() * 3f);
+                velY[i] += (float) Math.sin(a) * k * (2.5f + rnd.nextFloat() * 3f);
+                velR[i] += (rnd.nextFloat() - 0.5f) * knockStr * 2.4f;
+            }
+        }
+        final float spring = 170f, damp = 9f;
+        for (int i = 0; i < 4; i++) {
+            velX[i] += (-spring * offX[i] - damp * velX[i]) * dt;
+            velY[i] += (-spring * offY[i] - damp * velY[i]) * dt;
+            velR[i] += (-spring * rot[i] - damp * velR[i]) * dt;
+            offX[i] += velX[i] * dt;
+            offY[i] += velY[i] * dt;
+            rot[i] += velR[i] * dt;
         }
     }
 
@@ -152,6 +229,16 @@ public class ClockView extends View {
         canvas.drawColor(bgColour);
         if (ambientOn) drawAmbient(canvas, w, h);
         if (glowOn) drawGlow(canvas, w, h);
+        if (musicOn) {
+            stepMusic();
+            float level = 0.6f * AudioReactor.mid + 0.4f * AudioReactor.high;
+            int a = Math.round(255 * 0.45f * pulseStr / 100f * level);
+            if (a > 0) {
+                pulsePaint.setColor(digitColour);
+                pulsePaint.setAlpha(a);
+                canvas.drawRect(0, 0, w, h, pulsePaint);
+            }
+        }
 
         boolean animating;
         if (h > w * 1.1f) animating = drawPortrait(canvas, w, h);
@@ -247,6 +334,17 @@ public class ClockView extends View {
 
     /** Draw digit i at (ox, oy), fading segments that are turning on or off. Returns true if still fading. */
     private boolean drawDigit(Canvas c, int i, float ox, float oy, float dw, float dh) {
+        lastDw = dw;
+        if (!musicOn) return drawDigitAt(c, i, ox, oy, dw, dh);
+        c.save();
+        c.translate(offX[i], offY[i]);
+        c.rotate(rot[i], ox + dw / 2f, oy + dh / 2f);
+        boolean r = drawDigitAt(c, i, ox, oy, dw, dh);
+        c.restore();
+        return r;
+    }
+
+    private boolean drawDigitAt(Canvas c, int i, float ox, float oy, float dw, float dh) {
         int now = maskOf(digits[i]);
         int old = prevMask[i];
         float t = 1f;

@@ -22,6 +22,10 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 - **Portrait:** an orientation setting with hours above minutes and the colon between them.
 - **Ambient background:** two soft colour clouds drift slowly behind the digits, turning through the rainbow every 20 minutes. Lit pixels cost power on AMOLED, so keep the strength low.
 
+## Music
+
+"React to music" listens through the phone's microphone (the music is usually playing from another device). Bass hits knock the digits about on little springs, and mids and highs pulse the background in the digit colour. Gain adjusts itself to the room, and there are sliders for sensitivity, knock strength and pulse strength, plus live level meters on the web page. Each 46 ms of sound is analysed and thrown away: nothing is recorded or sent. The microphone only runs while the setting is on and the clock is on screen.
+
 ## Web settings page
 
 While the clock is running it serves a settings page at `http://<phone-ip>:8080` (the address is shown in the phone's settings screen). It has the same settings as the phone, live light, battery and CPU temperature readings, and the power-saving button.
@@ -34,7 +38,7 @@ While the clock is running it serves a settings page at `http://<phone-ip>:8080`
 
 - **Automatic:** once a day (about 3 am) the clock checks the GitHub releases and, if there's a newer build, downloads it and installs it with root (`pm install -r`), then restarts. Switch it off in settings if you prefer.
 - **Check now:** a button on the web page and in the phone's settings screen.
-- **Upload an APK:** on the web page. Use this if the phone can't reach GitHub (Android 4.4 may not trust newer HTTPS certificates).
+- **Upload an APK:** on the web page, as a backup. Android 4.4's own HTTPS is too old for GitHub, so the updater brings its own: Conscrypt (modern TLS) and an up-to-date list of trusted root certificates.
 - Android only accepts an update signed with the same key, so only real Desk Clock builds can replace it. Without root, Android's installer opens and needs a tap.
 
 ## Charge limit (rooted Galaxy S2)

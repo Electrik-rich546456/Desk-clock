@@ -43,6 +43,10 @@ public final class Prefs {
     public static final String SECBAR_H = "secBarH";      // its thickness, % of screen height
     public static final String AMBIENT = "ambient";       // slow drifting colour background
     public static final String AMBIENT_STR = "ambientStr";
+    public static final String MUSIC = "music";           // react to music heard by the microphone
+    public static final String MUSIC_SENS = "musicSens";  // sensitivity %
+    public static final String MUSIC_KNOCK = "musicKnock";// how hard bass hits knock the digits %
+    public static final String MUSIC_PULSE = "musicPulse";// background pulse strength %
     public static final String AUTO_UPDATE = "autoUpdate"; // check GitHub for a new release daily (~3 am)
     public static final String UPD_LAST = "updLast";       // internal: time of the last check
     public static final String WEB_ON = "webOn";         // web settings page on port 8080
@@ -64,6 +68,8 @@ public final class Prefs {
     public final float darkLux, brightLux;
     public final boolean webOn, chgOn, glow, autoUpdate, todOn, fade, secBar, ambient;
     public final int todMorn, todNoon, todEve, todNight, secBarH, ambientStr;
+    public final boolean music;
+    public final int musicSens, musicKnock, musicPulse;
     public final int glowAmCol, glowPmCol, glowStr;
     public final int lblX, lblY, lblSize;
     public final String webPass;
@@ -101,6 +107,10 @@ public final class Prefs {
         todEve = p.getInt(TOD_EVE, 0xFFFFB347);      // evening amber
         todNight = p.getInt(TOD_NIGHT, 0xFF4DA3FF);  // night blue
         fade = p.getBoolean(FADE, true);
+        music = p.getBoolean(MUSIC, false);
+        musicSens = clamp(p.getInt(MUSIC_SENS, 50), 1, 100);
+        musicKnock = clamp(p.getInt(MUSIC_KNOCK, 50), 1, 100);
+        musicPulse = clamp(p.getInt(MUSIC_PULSE, 40), 0, 100);
         secBar = p.getBoolean(SECBAR, false);
         secBarH = clamp(p.getInt(SECBAR_H, 1), 1, 10);
         ambient = p.getBoolean(AMBIENT, false);

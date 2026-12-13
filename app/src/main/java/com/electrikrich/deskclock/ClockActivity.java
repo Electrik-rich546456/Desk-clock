@@ -132,12 +132,36 @@ public class ClockActivity extends Activity implements SensorEventListener {
         handler.removeCallbacks(chargeTick);
     }
 
+    private boolean resumed = false;
+
+    /** Microphone runs only while music reaction is on and the clock is on screen. */
+    private void syncMic() {
+        if (prefs.music && resumed) {
+            if (Build.VERSION.SDK_INT >= 23
+                    && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 1);
+                return;
+            }
+            AudioReactor.start(prefs.musicSens);
+            AudioReactor.setSensitivity(prefs.musicSens);
+        } else {
+            AudioReactor.stop();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) syncMic();
+    }
+
     private void applyPrefs() {
         prefs = Prefs.load(this);
         clock.setColours(prefs.digitColourNow(Calendar.getInstance()), prefs.bgCol);
         clock.setGlow(prefs.glow, prefs.glowAmCol, prefs.glowPmCol, prefs.glowStr);
         clock.setLabel(prefs.lblX, prefs.lblY, prefs.lblSize);
         clock.setEffects(prefs.fade, prefs.secBar, prefs.secBarH, prefs.ambient, prefs.ambientStr);
+        clock.setMusic(prefs.music, prefs.musicKnock, prefs.musicPulse);
+        if (resumed) syncMic();
         setRequestedOrientation(prefs.orient == 2 ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
                 : prefs.orient == 1 ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 : prefs.orient == 3 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT   // portrait, either way up
@@ -220,7 +244,8 @@ public class ClockActivity extends Activity implements SensorEventListener {
     @Override
     protected void onResume() {
         super.onResume();
-        applyPrefs();                   // pick up anything changed in Settings
+        resumed = true;
+        applyPrefs();                   // pick up anything changed in Settings (also starts the mic if needed)
         hideSystemUi();
         WebServer.sync(this);
 
@@ -241,6 +266,8 @@ public class ClockActivity extends Activity implements SensorEventListener {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
+        AudioReactor.stop();
         handler.removeCallbacks(ticker);
         handler.removeCallbacks(dimmer);
         if (lightSensor != null) sensorManager.unregisterListener(this);

@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Web settings page on port 8080 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Music reaction: sound is analysed on the phone, never recorded or sent -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Power saving: turn Bluetooth off, make sure Wi-Fi is on -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
