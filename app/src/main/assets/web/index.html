@@ -67,6 +67,7 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <section><h2>Music</h2>
 <div class="r"><label for="music">React to music<small>Listens through the phone's microphone, the way the projectM / Milkdrop visualiser measures music: the digits lift with the bass and the background glows with the mids and highs. Room noise is ignored. Sound is analysed on the phone, never recorded or sent</small></label><input type="checkbox" id="music"></div>
 <div class="r"><label for="musicSens">Sensitivity</label><span class="v" id="musicSensV"></span><input type="range" id="musicSens" min="1" max="100"></div>
+<div class="r"><label for="musicMethod">Music analysis<small>projectM / Milkdrop: each band against its own recent average, so hits pop out. audio-reactive-led-strip: 24 bands with one shared auto-gain, so it follows the overall energy and shape of the sound</small></label><select id="musicMethod"><option value="0">projectM / Milkdrop</option><option value="1">audio-reactive-led-strip</option></select></div>
 <div class="r"><label for="musicStyle">Movement</label><select id="musicStyle"><option value="0">Bounce together</option><option value="1">Wobble</option></select></div>
 <div class="r"><label for="musicKnock">Movement strength</label><span class="v" id="musicKnockV"></span><input type="range" id="musicKnock" min="1" max="100"></div>
 <div class="r"><label for="musicPulse">Background pulse strength</label><span class="v" id="musicPulseV"></span><input type="range" id="musicPulse" min="0" max="100"></div>
@@ -133,7 +134,7 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle"];
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -172,7 +173,7 @@ function labels(){
   pv.style.color=dc;
   ["todNight","todMorn","todNoon","todEve"].forEach(function(k){$(k).disabled=!$("todOn").checked});$("digitCol").disabled=$("todOn").checked;
   ["musicSens","musicKnock","musicPulse"].forEach(function(k){$(k+"V").textContent=$(k).value+"%";$(k).disabled=!$("music").checked});
-  $("musicStyle").disabled=!$("music").checked;
+  $("musicStyle").disabled=$("musicMethod").disabled=!$("music").checked;
   $("secBarHV").textContent=$("secBarH").value+"%";$("ambientStrV").textContent=$("ambientStr").value+"%";
   $("secBarH").disabled=!$("secBar").checked;$("ambientStr").disabled=!$("ambient").checked;
   var bar=$("pvBar");bar.style.display=$("secBar").checked?"block":"none";bar.style.background=dc;

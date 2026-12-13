@@ -28,6 +28,9 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 
 For a microphone in a room, each band also learns the background noise (fan, hum), and the phone's own auto-gain and noise suppression are switched off. Anything not clearly above the background counts as silence, so the clock goes still when the music stops.
 
+- **Music analysis** (choose in settings):
+  - **projectM / Milkdrop:** each band compared with its own recent average. Sharp, punchy reactions to hits.
+  - **audio-reactive-led-strip:** that project's pipeline: 24 bands from 200 Hz to 10 kHz, squared, one shared auto-gain (instant rise, slow fall), smoothing, then each band against its own slow peak (its "energy" effect). Smoother, follows the overall energy.
 - **Bounce together:** the digits lift with each bass hit and settle between them; the whole clock swells slightly with the smoothed bass.
 - **Wobble:** each digit follows its own part of the sound (bass, mids, treble).
 - The background glows with the mids and treble. Sliders set sensitivity, movement and glow strength, and the web page has live level meters.

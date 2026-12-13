@@ -204,8 +204,8 @@ public final class WebServer {
         out.flush();
         long end = System.currentTimeMillis() + 10 * 60 * 1000;   // the page reconnects after 10 minutes
         while (running && System.currentTimeMillis() < end) {
-            String msg = "data: " + AudioReactor.meter(AudioReactor.bass) + "," + AudioReactor.meter(AudioReactor.mid)
-                    + "," + AudioReactor.meter(AudioReactor.treb) + "," + (AudioReactor.music ? 1 : 0)
+            String msg = "data: " + AudioReactor.meter(AudioReactor.hitBass) + "," + AudioReactor.meter(AudioReactor.hitMid)
+                    + "," + AudioReactor.meter(AudioReactor.hitTreb) + "," + (AudioReactor.music ? 1 : 0)
                     + "," + AudioReactor.status + "\n\n";
             out.write(msg.getBytes("UTF-8"));   // throws when the browser closes the page: that ends the stream
             out.flush();
@@ -289,9 +289,10 @@ public final class WebServer {
         j.put(Prefs.MUSIC_KNOCK, p.musicKnock);
         j.put(Prefs.MUSIC_PULSE, p.musicPulse);
         j.put(Prefs.MUSIC_STYLE, p.musicStyle);
-        j.put("lvBass", AudioReactor.meter(AudioReactor.bass));
-        j.put("lvMid", AudioReactor.meter(AudioReactor.mid));
-        j.put("lvHigh", AudioReactor.meter(AudioReactor.treb));
+        j.put(Prefs.MUSIC_METHOD, p.musicMethod);
+        j.put("lvBass", AudioReactor.meter(AudioReactor.hitBass));
+        j.put("lvMid", AudioReactor.meter(AudioReactor.hitMid));
+        j.put("lvHigh", AudioReactor.meter(AudioReactor.hitTreb));
         j.put("musicNow", AudioReactor.music);
         j.put("micStatus", AudioReactor.status);
         j.put(Prefs.SECBAR, p.secBar);
@@ -347,6 +348,7 @@ public final class WebServer {
         for (String k : cols) if (j.has(k)) e.putInt(k, colour(j.optString(k), 0xFFFFFFFF));
         if (j.has(Prefs.MUSIC_SENS)) e.putInt(Prefs.MUSIC_SENS, Prefs.clamp(j.optInt(Prefs.MUSIC_SENS), 1, 100));
         if (j.has(Prefs.MUSIC_KNOCK)) e.putInt(Prefs.MUSIC_KNOCK, Prefs.clamp(j.optInt(Prefs.MUSIC_KNOCK), 1, 100));
+        if (j.has(Prefs.MUSIC_METHOD)) e.putInt(Prefs.MUSIC_METHOD, Prefs.clamp(j.optInt(Prefs.MUSIC_METHOD), 0, 1));
         if (j.has(Prefs.MUSIC_STYLE)) e.putInt(Prefs.MUSIC_STYLE, Prefs.clamp(j.optInt(Prefs.MUSIC_STYLE), 0, 1));
         if (j.has(Prefs.MUSIC_PULSE)) e.putInt(Prefs.MUSIC_PULSE, Prefs.clamp(j.optInt(Prefs.MUSIC_PULSE), 0, 100));
         if (j.has(Prefs.SECBAR_H)) e.putInt(Prefs.SECBAR_H, Prefs.clamp(j.optInt(Prefs.SECBAR_H), 1, 10));

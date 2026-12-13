@@ -29,10 +29,13 @@ final class AudioReactor {
     private static final int N = 512;                  // FFT size: ~23 ms window
     private static final int HOP = 256;                // new values every ~11.6 ms
 
-    // projectM-style values (1.0 = average, >1 louder than usual)
-    static volatile float bass = 1f, mid = 1f, treb = 1f;            // this moment
-    static volatile float bassAtt = 1f, midAtt = 1f, trebAtt = 1f;   // smoothed
-    static volatile boolean music;                                    // clearly above the room's noise
+    /** 0 = projectM / Milkdrop, 1 = scottlawsonbc/audio-reactive-led-strip. */
+    static volatile int method = 0;
+
+    // What the clock uses, the same for both methods: 0 = nothing, ~1 = strong, up to ~2 = very strong
+    static volatile float hitBass, hitMid, hitTreb;          // this moment (digits move with these)
+    static volatile float smBass, smMid, smTreb;             // smoothed (swell and background glow)
+    static volatile boolean music;                           // clearly above the room's noise
     static volatile String status = "Off";
 
     private static Thread thread;
@@ -59,15 +62,32 @@ final class AudioReactor {
     }
 
     private static void reset() {
-        bass = mid = treb = bassAtt = midAtt = trebAtt = 1f;
+        hitBass = hitMid = hitTreb = smBass = smMid = smTreb = 0f;
         music = false;
     }
 
     static void setSensitivity(int s) { sensitivity = s; }
 
-    /** Meter value 0..100 for a relative level (1.0 = 40%, 2.0 = 100%). */
-    static int meter(float rel) {
-        return Math.max(0, Math.min(100, Math.round((rel - 0.4f) / 1.5f * 100f)));
+    /** Meter value 0..100 for a level (1.5 and above = full). */
+    static int meter(float v) {
+        return Math.max(0, Math.min(100, Math.round(v / 1.5f * 100f)));
+    }
+
+    /** projectM level (1.0 = usual) -> how far above usual, squared for contrast. */
+    static float kick(float rel, float from) {
+        float v = Math.max(0f, Math.min(1.5f, (rel - from) / 0.8f));
+        return v * v;
+    }
+
+    /** Exponential smoothing with separate rise and fall rates (audio-reactive-led-strip's ExpFilter). */
+    private static float exp(float cur, float v, float rise, float fall) {
+        float a = v > cur ? rise : fall;
+        return a * v + (1f - a) * cur;
+    }
+
+    /** That project's per-frame rates are for 60 fps; convert to our step rate. */
+    private static float at60(float alpha, float dt) {
+        return 1f - (float) Math.pow(1f - alpha, dt * 60f);
     }
 
     /** One band, worked out exactly like projectM's Loudness class. */
@@ -123,6 +143,20 @@ final class AudioReactor {
             Band b = new Band(), m = new Band(), t = new Band();
             int quietSteps = 0;
 
+            // audio-reactive-led-strip: 24 log-spaced bands, 200 Hz - 10 kHz (it uses a mel filterbank,
+            // 200 Hz - 12 kHz; 10 kHz is near the top our 22 kHz sample rate can give)
+            final int NB = 24;
+            int[] bandLo = new int[NB], bandHi = new int[NB];
+            for (int i = 0; i < NB; i++) {
+                double f0 = 200 * Math.pow(10000.0 / 200, i / (double) NB), f1 = 200 * Math.pow(10000.0 / 200, (i + 1) / (double) NB);
+                bandLo[i] = (int) Math.round(f0 * N / RATE);
+                bandHi[i] = Math.max(bandLo[i], (int) Math.round(f1 * N / RATE) - 1);
+            }
+            float[] mel = new float[NB], melSm = new float[NB], bandGain = new float[NB];
+            java.util.Arrays.fill(bandGain, 1e-12f);
+            float melGain = 1e-6f, melNoise = -1f;
+            float sB = 0f, sM = 0f, sT = 0f;               // slower smoothing for swell / glow (LED method)
+
             while (running) {
                 int got = 0;
                 while (got < HOP && running) {
@@ -151,14 +185,49 @@ final class AudioReactor {
                 quietSteps = loud ? 0 : quietSteps + 1;
                 boolean on = quietSteps < 40;   // hold ~0.5 s so gaps between notes don't flicker
 
+                // ---- audio-reactive-led-strip pipeline (always run, so switching is instant) ----
+                for (int i = 0; i < NB; i++) {
+                    double sum = 0;
+                    for (int k = bandLo[i]; k <= bandHi[i]; k++) sum += Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+                    float v = (float) sum;
+                    mel[i] = v * v;                                    // mel = mel**2
+                }
+                // gain = ExpFilter(alpha_decay=0.01, alpha_rise=0.99) on the max of the (lightly blurred) bands
+                float peak = 0f;
+                for (int i = 0; i < NB; i++) {
+                    float g = 0.5f * mel[i] + 0.25f * mel[Math.max(0, i - 1)] + 0.25f * mel[Math.min(NB - 1, i + 1)];
+                    if (g > peak) peak = g;
+                }
+                melNoise = (melNoise < 0 || peak < melNoise) ? peak : melNoise * (1f + 0.0087f * dt);
+                melGain = exp(melGain, peak, at60(0.99f, dt), at60(0.01f, dt));
+                float gainRef = Math.max(melGain, 4f * melNoise + 1e-12f);    // ours: never boost the room noise
+                float lb = 0f, lm = 0f, lt = 0f;
+                for (int i = 0; i < NB; i++) {
+                    // mel_smoothing = ExpFilter(alpha_decay=0.5, alpha_rise=0.99)
+                    melSm[i] = exp(melSm[i], mel[i] / gainRef, at60(0.99f, dt), at60(0.5f, dt));
+                    // visualize_energy: gain = ExpFilter(alpha_decay=0.001, alpha_rise=0.99) per band, y /= gain
+                    bandGain[i] = exp(bandGain[i], melSm[i], at60(0.99f, dt), at60(0.001f, dt));
+                    float y = (float) Math.pow(melSm[i] / Math.max(bandGain[i], 1e-12f), 0.9);   // y**0.9
+                    if (i < NB / 3) lb += y; else if (i < 2 * NB / 3) lm += y; else lt += y;
+                }
+                lb /= NB / 3f; lm /= NB / 3f; lt /= NB / 3f;
+                sB = exp(sB, lb, at60(0.2f, dt), at60(0.05f, dt));
+                sM = exp(sM, lm, at60(0.2f, dt), at60(0.05f, dt));
+                sT = exp(sT, lt, at60(0.2f, dt), at60(0.05f, dt));
+
                 music = on;
                 if (on) {
-                    bass = b.rel; mid = m.rel; treb = t.rel;
-                    bassAtt = b.att; midAtt = m.att; trebAtt = t.att;
+                    if (method == 1) {
+                        hitBass = 1.5f * lb; hitMid = 1.5f * lm; hitTreb = 1.5f * lt;
+                        smBass = 1.5f * sB; smMid = 1.5f * sM; smTreb = 1.5f * sT;
+                    } else {
+                        hitBass = kick(b.rel, 1.05f); hitMid = kick(m.rel, 1.05f); hitTreb = kick(t.rel, 1.05f);
+                        smBass = kick(b.att, 0.95f); smMid = kick(m.att, 0.95f); smTreb = kick(t.att, 0.95f);
+                    }
                 } else {
                     // silence or just the fan: glide back to "nothing happening"
-                    bass += (1f - bass) * 0.2f; mid += (1f - mid) * 0.2f; treb += (1f - treb) * 0.2f;
-                    bassAtt += (1f - bassAtt) * 0.1f; midAtt += (1f - midAtt) * 0.1f; trebAtt += (1f - trebAtt) * 0.1f;
+                    hitBass *= 0.8f; hitMid *= 0.8f; hitTreb *= 0.8f;
+                    smBass *= 0.9f; smMid *= 0.9f; smTreb *= 0.9f;
                 }
             }
         } catch (Throwable e) {

@@ -99,6 +99,9 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         heading("Music");
         checkbox("React to music (listens through the microphone; nothing is recorded or sent)", Prefs.MUSIC, p.music);
         percentSlider("Sensitivity", Prefs.MUSIC_SENS, p.musicSens);
+        choice("Music analysis", Prefs.MUSIC_METHOD, new String[]{
+                "projectM / Milkdrop (each band against its own recent average: hits pop out)",
+                "audio-reactive-led-strip (24 bands, one shared auto-gain: follows the overall energy)"}, p.musicMethod);
         choice("Movement", Prefs.MUSIC_STYLE, new String[]{"Bounce together with the bass", "Wobble (each digit follows its own part of the sound)"}, p.musicStyle);
         percentSlider("Movement strength", Prefs.MUSIC_KNOCK, p.musicKnock);
         percentSlider("Background pulse (strength)", Prefs.MUSIC_PULSE, Math.max(1, p.musicPulse));
@@ -279,19 +282,23 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         return b;
     }
 
+    private int nextId = 1000;   // unique ids for each group of options
+
     private void choice(String label, final String key, String[] options, int value) {
         list.addView(text(label, 15));
         android.widget.RadioGroup g = new android.widget.RadioGroup(this);
         for (int i = 0; i < options.length; i++) {
             android.widget.RadioButton b = new android.widget.RadioButton(this);
-            b.setId(1000 + i);
+            b.setId(nextId + i);
             b.setText(options[i]);
             g.addView(b);
         }
-        g.check(1000 + value);
+        final int base = nextId;
+        nextId += 100;
+        g.check(base + value);
         g.setOnCheckedChangeListener(new android.widget.RadioGroup.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(android.widget.RadioGroup group, int id) {
-                sp.edit().putInt(key, id - 1000).apply();
+                sp.edit().putInt(key, id - base).apply();
             }
         });
         list.addView(g);

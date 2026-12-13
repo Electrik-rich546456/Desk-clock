@@ -117,12 +117,6 @@ public class ClockView extends View {
         return Math.abs(swell - 1f) > 0.002f || pulseLevel > 0.01f;
     }
 
-    /** How far above "usual" a projectM level is, squared for contrast (like audio-reactive-led-strip). */
-    private static float kick(float rel, float from) {
-        float v = Math.max(0f, Math.min(1.5f, (rel - from) / 0.8f));
-        return v * v;
-    }
-
     /** Smoothing that follows rises quickly and falls back more slowly (the LED project's ExpFilter). */
     private static float follow(float cur, float target, float rise, float fall) {
         return cur + (target - cur) * (Math.abs(target) > Math.abs(cur) ? rise : fall);
@@ -136,7 +130,7 @@ public class ClockView extends View {
         float rise = 1f - (float) Math.pow(1f - 0.75f, dt * 30f);
         float fall = 1f - (float) Math.pow(1f - 0.18f, dt * 30f);
         float s = moveStr / 50f;
-        float bassK = kick(AudioReactor.bass, 1.05f), midK = kick(AudioReactor.mid, 1.05f), trebK = kick(AudioReactor.treb, 1.05f);
+        float bassK = AudioReactor.hitBass, midK = AudioReactor.hitMid, trebK = AudioReactor.hitTreb;
 
         if (musicStyle == 0) {
             // bounce together: lift with each bass hit, sink back between them
@@ -157,10 +151,10 @@ public class ClockView extends View {
             }
         }
         // whole clock swells a little with the smoothed bass (projectM's bass_att)
-        float sw = 1f + 0.06f * s * Math.max(-0.3f, Math.min(1f, AudioReactor.bassAtt - 1f));
+        float sw = 1f + 0.05f * s * Math.min(1.2f, AudioReactor.smBass);
         swell = follow(swell, sw, rise * 0.6f, fall * 0.6f);
         // background glows with the smoothed mids and treble
-        float pl = 0.6f * kick(AudioReactor.midAtt, 0.95f) + 0.4f * kick(AudioReactor.trebAtt, 0.95f);
+        float pl = 0.6f * AudioReactor.smMid + 0.4f * AudioReactor.smTreb;
         pulseLevel = follow(pulseLevel, Math.min(1f, pl), rise, fall);
     }
 
