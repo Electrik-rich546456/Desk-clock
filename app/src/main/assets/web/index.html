@@ -65,14 +65,12 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div class="r"><label for="ambientStr">Ambient strength</label><span class="v" id="ambientStrV"></span><input type="range" id="ambientStr" min="1" max="100"></div></section>
 
 <section><h2>Music</h2>
-<div class="r"><label for="music">React to music<small>Listens through the phone's microphone: bass knocks the digits about, mids and highs pulse the background. Sound is analysed on the phone, never recorded or sent</small></label><input type="checkbox" id="music"></div>
+<div class="r"><label for="music">React to music<small>Listens through the phone's microphone, the way the projectM / Milkdrop visualiser measures music: the digits lift with the bass and the background glows with the mids and highs. Room noise is ignored. Sound is analysed on the phone, never recorded or sent</small></label><input type="checkbox" id="music"></div>
 <div class="r"><label for="musicSens">Sensitivity</label><span class="v" id="musicSensV"></span><input type="range" id="musicSens" min="1" max="100"></div>
-<div class="r"><label for="musicStyle">Movement</label><select id="musicStyle"><option value="0">Bounce together</option><option value="1">Knock about</option></select></div>
-<div class="r"><label for="musicSync">Lock to the tempo<small>Works out the BPM (70-200: hip-hop, house, EDM, dubstep, DnB, jungle) and bounces on predicted beats, so the microphone delay doesn't put it out of time</small></label><input type="checkbox" id="musicSync"></div>
-<div class="r"><label for="musicOffset">Sync offset<small>Bounce this much earlier. Turn it up if the digits move after the beat, down if before</small></label><span class="v" id="musicOffsetV"></span><input type="range" id="musicOffset" min="0" max="500" step="10"></div>
+<div class="r"><label for="musicStyle">Movement</label><select id="musicStyle"><option value="0">Bounce together</option><option value="1">Wobble</option></select></div>
 <div class="r"><label for="musicKnock">Movement strength</label><span class="v" id="musicKnockV"></span><input type="range" id="musicKnock" min="1" max="100"></div>
 <div class="r"><label for="musicPulse">Background pulse strength</label><span class="v" id="musicPulseV"></span><input type="range" id="musicPulse" min="0" max="100"></div>
-<div class="r"><label>Levels<small id="micStatus">-</small><small id="bpmNow">Tempo: -</small></label><div class="meters"><div><i id="mB"></i><span>Bass</span></div><div><i id="mM"></i><span>Mid</span></div><div><i id="mH"></i><span>High</span></div></div></div></section>
+<div class="r"><label>Levels<small id="micStatus">-</small><small id="musicNow">-</small></label><div class="meters"><div><i id="mB"></i><span>Bass</span></div><div><i id="mM"></i><span>Mid</span></div><div><i id="mH"></i><span>High</span></div></div></div></section>
 
 <section><h2>Brightness</h2>
 <div class="r"><label for="autoOn">Automatic brightness<small>Dims in proportion to the room light, never below "Darkest it goes"</small></label><input type="checkbox" id="autoOn"></div>
@@ -135,7 +133,7 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicSync","musicOffset"];
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -174,8 +172,7 @@ function labels(){
   pv.style.color=dc;
   ["todNight","todMorn","todNoon","todEve"].forEach(function(k){$(k).disabled=!$("todOn").checked});$("digitCol").disabled=$("todOn").checked;
   ["musicSens","musicKnock","musicPulse"].forEach(function(k){$(k+"V").textContent=$(k).value+"%";$(k).disabled=!$("music").checked});
-  $("musicOffsetV").textContent=$("musicOffset").value+" ms";["musicStyle","musicSync","musicOffset"].forEach(function(k){$(k).disabled=!$("music").checked});
-  $("musicOffset").disabled=!$("music").checked||!$("musicSync").checked;
+  $("musicStyle").disabled=!$("music").checked;
   $("secBarHV").textContent=$("secBarH").value+"%";$("ambientStrV").textContent=$("ambientStr").value+"%";
   $("secBarH").disabled=!$("secBar").checked;$("ambientStr").disabled=!$("ambient").checked;
   var bar=$("pvBar");bar.style.display=$("secBar").checked?"block":"none";bar.style.background=dc;
@@ -213,13 +210,13 @@ function power(){var b=$("pwrBtn");b.disabled=true;b.textContent="Working... (al
 function meters(s){
   $("mB").style.height=(s.lvBass||0)+"%";$("mM").style.height=(s.lvMid||0)+"%";$("mH").style.height=(s.lvHigh||0)+"%";
   $("micStatus").textContent=s.micStatus||"-";
-  $("bpmNow").textContent="Tempo: "+(s.bpm>0?s.bpm+" BPM ("+(s.beatConf>=40?"locked":"finding the beat")+", "+s.beatConf+"%)":"listening...");}
+  $("musicNow").textContent=s.musicNow?"Music detected":"Quiet (room noise ignored)";}
 // Live levels: the phone streams them ~20 times a second while "React to music" is on.
 var es=null;
 function stream(){
   var want=$("music").checked&&!document.hidden;
   if(want&&!es){es=new EventSource("/api/levels");
-    es.onmessage=function(e){var p=e.data.split(",");meters({lvBass:+p[0],lvMid:+p[1],lvHigh:+p[2],bpm:+p[3],beatConf:+p[4],micStatus:p.slice(5).join(",")})};
+    es.onmessage=function(e){var p=e.data.split(",");meters({lvBass:+p[0],lvMid:+p[1],lvHigh:+p[2],musicNow:p[3]==="1",micStatus:p.slice(4).join(",")})};
     es.onerror=function(){if(es){es.close();es=null}setTimeout(stream,2000)};}
   else if(!want&&es){es.close();es=null;meters({lvBass:0,lvMid:0,lvHigh:0,micStatus:"Off"})}
 }

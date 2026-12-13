@@ -204,9 +204,9 @@ public final class WebServer {
         out.flush();
         long end = System.currentTimeMillis() + 10 * 60 * 1000;   // the page reconnects after 10 minutes
         while (running && System.currentTimeMillis() < end) {
-            String msg = "data: " + Math.round(AudioReactor.bass * 100) + "," + Math.round(AudioReactor.mid * 100)
-                    + "," + Math.round(AudioReactor.high * 100) + "," + AudioReactor.bpm
-                    + "," + Math.round(AudioReactor.beatConf * 100) + "," + AudioReactor.status + "\n\n";
+            String msg = "data: " + AudioReactor.meter(AudioReactor.bass) + "," + AudioReactor.meter(AudioReactor.mid)
+                    + "," + AudioReactor.meter(AudioReactor.treb) + "," + (AudioReactor.music ? 1 : 0)
+                    + "," + AudioReactor.status + "\n\n";
             out.write(msg.getBytes("UTF-8"));   // throws when the browser closes the page: that ends the stream
             out.flush();
             Thread.sleep(50);
@@ -289,13 +289,10 @@ public final class WebServer {
         j.put(Prefs.MUSIC_KNOCK, p.musicKnock);
         j.put(Prefs.MUSIC_PULSE, p.musicPulse);
         j.put(Prefs.MUSIC_STYLE, p.musicStyle);
-        j.put(Prefs.MUSIC_SYNC, p.musicSync);
-        j.put(Prefs.MUSIC_OFFSET, p.musicOffset);
-        j.put("bpm", AudioReactor.bpm);
-        j.put("beatConf", Math.round(AudioReactor.beatConf * 100));
-        j.put("lvBass", Math.round(AudioReactor.bass * 100));
-        j.put("lvMid", Math.round(AudioReactor.mid * 100));
-        j.put("lvHigh", Math.round(AudioReactor.high * 100));
+        j.put("lvBass", AudioReactor.meter(AudioReactor.bass));
+        j.put("lvMid", AudioReactor.meter(AudioReactor.mid));
+        j.put("lvHigh", AudioReactor.meter(AudioReactor.treb));
+        j.put("musicNow", AudioReactor.music);
         j.put("micStatus", AudioReactor.status);
         j.put(Prefs.SECBAR, p.secBar);
         j.put(Prefs.SECBAR_H, p.secBarH);
@@ -351,13 +348,12 @@ public final class WebServer {
         if (j.has(Prefs.MUSIC_SENS)) e.putInt(Prefs.MUSIC_SENS, Prefs.clamp(j.optInt(Prefs.MUSIC_SENS), 1, 100));
         if (j.has(Prefs.MUSIC_KNOCK)) e.putInt(Prefs.MUSIC_KNOCK, Prefs.clamp(j.optInt(Prefs.MUSIC_KNOCK), 1, 100));
         if (j.has(Prefs.MUSIC_STYLE)) e.putInt(Prefs.MUSIC_STYLE, Prefs.clamp(j.optInt(Prefs.MUSIC_STYLE), 0, 1));
-        if (j.has(Prefs.MUSIC_OFFSET)) e.putInt(Prefs.MUSIC_OFFSET, Prefs.clamp(j.optInt(Prefs.MUSIC_OFFSET), 0, 500));
         if (j.has(Prefs.MUSIC_PULSE)) e.putInt(Prefs.MUSIC_PULSE, Prefs.clamp(j.optInt(Prefs.MUSIC_PULSE), 0, 100));
         if (j.has(Prefs.SECBAR_H)) e.putInt(Prefs.SECBAR_H, Prefs.clamp(j.optInt(Prefs.SECBAR_H), 1, 10));
         if (j.has(Prefs.AMBIENT_STR)) e.putInt(Prefs.AMBIENT_STR, Prefs.clamp(j.optInt(Prefs.AMBIENT_STR), 1, 100));
         if (j.has(Prefs.GLOW_STR)) e.putInt(Prefs.GLOW_STR, Prefs.clamp(j.optInt(Prefs.GLOW_STR), 1, 100));
         String[] bools = {Prefs.H24, Prefs.AMPM, Prefs.BLINK, Prefs.SHIFT, Prefs.AUTO_ON,
-                Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW, Prefs.AUTO_UPDATE, Prefs.TOD_ON, Prefs.FADE, Prefs.SECBAR, Prefs.AMBIENT, Prefs.MUSIC, Prefs.MUSIC_SYNC};
+                Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW, Prefs.AUTO_UPDATE, Prefs.TOD_ON, Prefs.FADE, Prefs.SECBAR, Prefs.AMBIENT, Prefs.MUSIC};
         for (String k : bools) if (j.has(k)) e.putBoolean(k, j.optBoolean(k));
         if (j.has(Prefs.AUTO_MIN)) e.putInt(Prefs.AUTO_MIN, Prefs.clamp(j.optInt(Prefs.AUTO_MIN), 1, 100));
         if (j.has(Prefs.AUTO_MAX)) e.putInt(Prefs.AUTO_MAX, Prefs.clamp(j.optInt(Prefs.AUTO_MAX), 1, 100));

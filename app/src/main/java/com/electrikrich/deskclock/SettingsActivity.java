@@ -99,9 +99,7 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         heading("Music");
         checkbox("React to music (listens through the microphone; nothing is recorded or sent)", Prefs.MUSIC, p.music);
         percentSlider("Sensitivity", Prefs.MUSIC_SENS, p.musicSens);
-        choice("Movement", Prefs.MUSIC_STYLE, new String[]{"Bounce together on the beat", "Knock about (each digit its own way)"}, p.musicStyle);
-        checkbox("Lock to the tempo (bounce on predicted beats, so it stays in time)", Prefs.MUSIC_SYNC, p.musicSync);
-        msSlider("Sync offset: bounce this much earlier, to make up for the microphone delay", Prefs.MUSIC_OFFSET, p.musicOffset, 500);
+        choice("Movement", Prefs.MUSIC_STYLE, new String[]{"Bounce together with the bass", "Wobble (each digit follows its own part of the sound)"}, p.musicStyle);
         percentSlider("Movement strength", Prefs.MUSIC_KNOCK, p.musicKnock);
         percentSlider("Background pulse (strength)", Prefs.MUSIC_PULSE, Math.max(1, p.musicPulse));
 

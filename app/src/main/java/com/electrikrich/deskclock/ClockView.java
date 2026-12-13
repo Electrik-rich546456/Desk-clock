@@ -61,89 +61,39 @@ public class ClockView extends View {
     // AM/PM label
     private int lblX = 88, lblY = 88, lblSize = 12;
 
-    // music: each digit is a little spring that bass hits knock about; mids/highs pulse the background
+    // Music (projectM-style levels + audio-reactive-led-strip-style smoothing):
+    // each digit's lift / wobble / swell follows the music continuously - fast up, slower down.
     private boolean musicOn = false;
-    private int knockStr = 50, pulseStr = 40, musicStyle = 0, syncOffset = 150;
-    private boolean syncOn = true;
-    private long lastBeatFired = 0;
+    private int moveStr = 50, pulseStr = 40, musicStyle = 0;
     private final float[] offX = new float[4], offY = new float[4], rot = new float[4];
-    private final float[] velX = new float[4], velY = new float[4], velR = new float[4];
-    private final java.util.Random rnd = new java.util.Random();
+    private float swell = 1f, pulseLevel = 0f;
     private long lastFrame = 0;
     private float lastDw = 100f;
     private final Paint pulsePaint = new Paint();
+    private static final float[] DIR_X = {-0.7f, -0.25f, 0.25f, 0.7f};   // "wobble": each digit its own way
+    private static final float[] DIR_Y = {0.6f, -0.8f, 0.8f, -0.6f};
     private final Runnable musicFrame = new Runnable() {
         @Override public void run() {
             if (!musicOn) return;
-            boolean active = AudioReactor.bassHit || AudioReactor.mid > 0.01f || AudioReactor.high > 0.01f || moving()
-                    || locked();
+            boolean active = AudioReactor.music || moving();
             if (active) invalidate();
-            postDelayed(this, active ? 33 : 40);    // ~30 fps while there's music; quick idle checks so a hit shows at once
+            postDelayed(this, active ? 33 : 100);   // ~30 fps while music plays, otherwise idle checks
         }
     };
 
-    // AM/PM glow
-    private boolean glowOn = false;
-    private int glowAm, glowPm, glowStr = 35, glowShaderKey = -1;
-
-    public ClockView(Context c) {
-        super(c);
-        segPaint.setStyle(Paint.Style.FILL);
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        textPaint.setTextAlign(Paint.Align.CENTER);
-    }
-
-    // ------------------------------------------------------------------ settings
-
-    public void setColours(int digit, int background) {
-        if (digit != digitColour || background != bgColour) {
-            digitColour = digit;
-            bgColour = background;
-            invalidate();
-        }
-    }
-
-    public void setLabel(int xPct, int yPct, int sizePct) {
-        if (xPct != lblX || yPct != lblY || sizePct != lblSize) {
-            lblX = xPct;
-            lblY = yPct;
-            lblSize = sizePct;
-            invalidate();
-        }
-    }
-
-    /** AM/PM glow: PM = top-right corner, AM = bottom-left. strength 1..100 %. */
-    public void setGlow(boolean on, int amColour, int pmColour, int strength) {
-        if (on != glowOn || amColour != glowAm || pmColour != glowPm || strength != glowStr) {
-            glowOn = on;
-            glowAm = amColour;
-            glowPm = pmColour;
-            glowStr = strength;
-            glowShaderKey = -1;
-            invalidate();
-        }
-    }
-
-    public void setMusicStyle(int style, boolean sync, int offsetMs) {
-        musicStyle = style;
-        syncOn = sync;
-        syncOffset = offsetMs;
-    }
-
-    /** True while the tempo is locked and beats are being predicted. */
-    private boolean locked() {
-        return syncOn && AudioReactor.beatPeriod > 0f && AudioReactor.beatConf > 0.25f;
-    }
-
-    public void setMusic(boolean on, int knock, int pulse) {
-        knockStr = knock;
+    /** @param style 0 = bounce together, 1 = wobble (each digit follows its own part of the sound) */
+    public void setMusic(boolean on, int strength, int pulse, int style) {
+        moveStr = strength;
         pulseStr = pulse;
+        musicStyle = style;
         if (on == musicOn) return;
         musicOn = on;
         removeCallbacks(musicFrame);
         if (on) post(musicFrame);
         else {
-            for (int i = 0; i < 4; i++) offX[i] = offY[i] = rot[i] = velX[i] = velY[i] = velR[i] = 0f;
+            for (int i = 0; i < 4; i++) offX[i] = offY[i] = rot[i] = 0f;
+            swell = 1f;
+            pulseLevel = 0f;
             invalidate();
         }
     }
@@ -162,62 +112,56 @@ public class ClockView extends View {
 
     private boolean moving() {
         for (int i = 0; i < 4; i++) {
-            if (Math.abs(offX[i]) > 0.3f || Math.abs(offY[i]) > 0.3f || Math.abs(rot[i]) > 0.1f
-                    || Math.abs(velX[i]) > 2f || Math.abs(velY[i]) > 2f) return true;
+            if (Math.abs(offX[i]) > 0.3f || Math.abs(offY[i]) > 0.3f || Math.abs(rot[i]) > 0.05f) return true;
         }
-        return false;
+        return Math.abs(swell - 1f) > 0.002f || pulseLevel > 0.01f;
     }
 
-    /** Spring physics for the digits: kicks from the bass, then they settle back. */
+    /** How far above "usual" a projectM level is, squared for contrast (like audio-reactive-led-strip). */
+    private static float kick(float rel, float from) {
+        float v = Math.max(0f, Math.min(1.5f, (rel - from) / 0.8f));
+        return v * v;
+    }
+
+    /** Smoothing that follows rises quickly and falls back more slowly (the LED project's ExpFilter). */
+    private static float follow(float cur, float target, float rise, float fall) {
+        return cur + (target - cur) * (Math.abs(target) > Math.abs(cur) ? rise : fall);
+    }
+
     private void stepMusic() {
         long now = SystemClock.uptimeMillis();
-        float dt = lastFrame == 0 ? 0.033f : Math.min(0.05f, (now - lastFrame) / 1000f);
+        float dt = lastFrame == 0 ? 0.033f : Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
-        boolean beat = false;
-        if (locked()) {
-            // Tempo lock: bounce on the PREDICTED beat. The anchor is when a beat was heard, which is
-            // late by the mic delay, so shift it earlier by the sync offset; then step on by whole beats.
-            AudioReactor.bassHit = false;
-            float p = AudioReactor.beatPeriod;
-            long anchor = AudioReactor.beatAnchor - syncOffset;
-            long k = (long) Math.floor((now - anchor) / p);
-            long beatTime = anchor + Math.round(k * p);          // most recent predicted beat
-            if (beatTime > lastBeatFired + p * 0.5f && now - beatTime < 70) {
-                lastBeatFired = beatTime;
-                beat = true;
+        // per-frame rates scaled to the real frame time (tuned at 30 fps)
+        float rise = 1f - (float) Math.pow(1f - 0.75f, dt * 30f);
+        float fall = 1f - (float) Math.pow(1f - 0.18f, dt * 30f);
+        float s = moveStr / 50f;
+        float bassK = kick(AudioReactor.bass, 1.05f), midK = kick(AudioReactor.mid, 1.05f), trebK = kick(AudioReactor.treb, 1.05f);
+
+        if (musicStyle == 0) {
+            // bounce together: lift with each bass hit, sink back between them
+            float lift = -lastDw * 0.28f * s * bassK;
+            for (int i = 0; i < 4; i++) {
+                offY[i] = follow(offY[i], lift, rise, fall);
+                offX[i] = follow(offX[i], 0f, rise, fall);
+                rot[i] = follow(rot[i], 0f, rise, fall);
             }
-        } else if (AudioReactor.bassHit) {
-            AudioReactor.bassHit = false;                        // no lock yet: react to each heard beat
-            beat = true;
-            lastBeatFired = now;
-        }
-        if (beat) {
-            float k = knockStr / 50f * (0.6f + 0.6f * AudioReactor.bass) * lastDw;
-            if (musicStyle == 0) {
-                // bounce together: every digit drops down and springs back up
-                for (int i = 0; i < 4; i++) {
-                    velY[i] += k * (3.2f + 0.3f * rnd.nextFloat());
-                    velR[i] += (rnd.nextFloat() - 0.5f) * knockStr * 0.3f;
-                }
-            } else {
-                // knock about: each digit jolts in its own direction with a twist
-                for (int i = 0; i < 4; i++) {
-                    double a = rnd.nextDouble() * Math.PI * 2;
-                    velX[i] += (float) Math.cos(a) * k * (2.5f + rnd.nextFloat() * 3f);
-                    velY[i] += (float) Math.sin(a) * k * (2.5f + rnd.nextFloat() * 3f);
-                    velR[i] += (rnd.nextFloat() - 0.5f) * knockStr * 2.4f;
-                }
+        } else {
+            // wobble: outer digits follow the bass, inner ones the mids and treble, each its own way
+            float[] k = {bassK, midK, trebK, bassK};
+            for (int i = 0; i < 4; i++) {
+                float a = lastDw * 0.22f * s * k[i];
+                offX[i] = follow(offX[i], DIR_X[i] * a, rise, fall);
+                offY[i] = follow(offY[i], DIR_Y[i] * a, rise, fall);
+                rot[i] = follow(rot[i], (i % 2 == 0 ? 1 : -1) * 6f * s * k[i], rise, fall);
             }
         }
-        final float spring = 170f, damp = 9f;
-        for (int i = 0; i < 4; i++) {
-            velX[i] += (-spring * offX[i] - damp * velX[i]) * dt;
-            velY[i] += (-spring * offY[i] - damp * velY[i]) * dt;
-            velR[i] += (-spring * rot[i] - damp * velR[i]) * dt;
-            offX[i] += velX[i] * dt;
-            offY[i] += velY[i] * dt;
-            rot[i] += velR[i] * dt;
-        }
+        // whole clock swells a little with the smoothed bass (projectM's bass_att)
+        float sw = 1f + 0.06f * s * Math.max(-0.3f, Math.min(1f, AudioReactor.bassAtt - 1f));
+        swell = follow(swell, sw, rise * 0.6f, fall * 0.6f);
+        // background glows with the smoothed mids and treble
+        float pl = 0.6f * kick(AudioReactor.midAtt, 0.95f) + 0.4f * kick(AudioReactor.trebAtt, 0.95f);
+        pulseLevel = follow(pulseLevel, Math.min(1f, pl), rise, fall);
     }
 
     public void setEffects(boolean fade, boolean secBar, int secBarHeightPct, boolean ambient, int ambientStrength) {
@@ -271,8 +215,7 @@ public class ClockView extends View {
         if (glowOn) drawGlow(canvas, w, h);
         if (musicOn) {
             stepMusic();
-            float level = 0.6f * AudioReactor.mid + 0.4f * AudioReactor.high;
-            int a = Math.round(255 * 0.45f * pulseStr / 100f * level);
+            int a = Math.round(255 * 0.45f * pulseStr / 100f * pulseLevel);
             if (a > 0) {
                 pulsePaint.setColor(digitColour);
                 pulsePaint.setAlpha(a);
@@ -281,8 +224,14 @@ public class ClockView extends View {
         }
 
         boolean animating;
+        boolean swelled = musicOn && Math.abs(swell - 1f) > 0.001f;
+        if (swelled) {
+            canvas.save();
+            canvas.scale(swell, swell, w / 2f, h / 2f);
+        }
         if (h > w * 1.1f) animating = drawPortrait(canvas, w, h);
         else animating = drawLandscape(canvas, w, h);
+        if (swelled) canvas.restore();
 
         if (secBarOn) drawSecondsBar(canvas, w, h);
 
