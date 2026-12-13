@@ -31,6 +31,7 @@ For a microphone in a room, each band also learns the background noise (fan, hum
 - **Music analysis** (choose in settings):
   - **projectM / Milkdrop:** each band compared with its own recent average. Sharp, punchy reactions to hits.
   - **audio-reactive-led-strip:** that project's pipeline: 24 bands from 200 Hz to 10 kHz, squared, one shared auto-gain (instant rise, slow fall), smoothing, then each band against its own slow peak (its "energy" effect). Smoother, follows the overall energy.
+  - **Mix:** projectM's punchy hits move the digits, the LED strip's smooth energy drives the swell and background glow.
 - **Bounce together:** the digits lift with each bass hit and settle between them; the whole clock swells slightly with the smoothed bass.
 - **Wobble:** each digit follows its own part of the sound (bass, mids, treble).
 - The background glows with the mids and treble. Sliders set sensitivity, movement and glow strength, and the web page has live level meters.

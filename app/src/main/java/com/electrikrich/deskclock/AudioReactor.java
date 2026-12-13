@@ -29,7 +29,7 @@ final class AudioReactor {
     private static final int N = 512;                  // FFT size: ~23 ms window
     private static final int HOP = 256;                // new values every ~11.6 ms
 
-    /** 0 = projectM / Milkdrop, 1 = scottlawsonbc/audio-reactive-led-strip. */
+    /** 0 = projectM / Milkdrop, 1 = scottlawsonbc/audio-reactive-led-strip, 2 = mix (projectM hits, LED-strip glow). */
     static volatile int method = 0;
 
     // What the clock uses, the same for both methods: 0 = nothing, ~1 = strong, up to ~2 = very strong
@@ -217,12 +217,18 @@ final class AudioReactor {
 
                 music = on;
                 if (on) {
+                    // digits move with the "hit" levels: projectM's punchy hits, or the LED strip's energy
                     if (method == 1) {
                         hitBass = 1.5f * lb; hitMid = 1.5f * lm; hitTreb = 1.5f * lt;
-                        smBass = 1.5f * sB; smMid = 1.5f * sM; smTreb = 1.5f * sT;
                     } else {
                         hitBass = kick(b.rel, 1.05f); hitMid = kick(m.rel, 1.05f); hitTreb = kick(t.rel, 1.05f);
+                    }
+                    // swell and background glow follow the "smoothed" levels: projectM's, or the LED strip's
+                    // (method 2 = mix: projectM hits on the digits, the LED strip's calm energy for the glow)
+                    if (method == 0) {
                         smBass = kick(b.att, 0.95f); smMid = kick(m.att, 0.95f); smTreb = kick(t.att, 0.95f);
+                    } else {
+                        smBass = 1.5f * sB; smMid = 1.5f * sM; smTreb = 1.5f * sT;
                     }
                 } else {
                     // silence or just the fan: glide back to "nothing happening"
