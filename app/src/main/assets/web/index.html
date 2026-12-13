@@ -32,6 +32,7 @@ button.g{background:#252a34;color:var(--tx)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;padding:10px 0;font-variant-numeric:tabular-nums}
 .kv b{font-weight:400;color:var(--mut)}
 pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin:0 0 10px}
+#pvBar{position:absolute;left:0;bottom:0;height:2px}
 #pvLbl{position:absolute;transform:translate(-50%,-50%);font:700 16px system-ui,sans-serif;pointer-events:none;white-space:nowrap}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#e9ebf0;color:#111;padding:8px 16px;border-radius:20px;opacity:0;transition:.2s;pointer-events:none;max-width:90%}
 #toast.on{opacity:1}
@@ -39,13 +40,25 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <header><h1>Desk Clock</h1><span id="ver"></span></header>
 
 <section><h2>Preview</h2>
-<div class="pv" id="pv"><span id="pvT">12:34</span><span id="pvLbl">PM</span></div>
+<div class="pv" id="pv"><span id="pvT">12:34</span><span id="pvLbl">PM</span><div id="pvBar"></div></div>
 <small style="color:var(--mut)">Changes show on the clock straight away. Tap or drag in the box to place AM / PM.</small>
 <div style="height:8px"></div></section>
 
 <section><h2>Colours</h2>
 <div class="r"><label for="digitCol">Digits</label><input type="color" id="digitCol"></div>
-<div class="r"><label for="bgCol">Background</label><input type="color" id="bgCol"></div></section>
+<div class="r"><label for="bgCol">Background</label><input type="color" id="bgCol"></div>
+<div class="r"><label for="todOn">Colour changes through the day<small>Blends smoothly between the four colours below, instead of using "Digits"</small></label><input type="checkbox" id="todOn"></div>
+<div class="r"><label for="todNight">Night<small>Midnight</small></label><input type="color" id="todNight"></div>
+<div class="r"><label for="todMorn">Morning<small>6 am</small></label><input type="color" id="todMorn"></div>
+<div class="r"><label for="todNoon">Midday<small>12 noon</small></label><input type="color" id="todNoon"></div>
+<div class="r"><label for="todEve">Evening<small>6 pm</small></label><input type="color" id="todEve"></div></section>
+
+<section><h2>Effects</h2>
+<div class="r"><label for="fade">Smooth digit changes<small>Segments fade instead of switching</small></label><input type="checkbox" id="fade"></div>
+<div class="r"><label for="secBar">Seconds bar<small>A thin line along the bottom that fills up each minute</small></label><input type="checkbox" id="secBar"></div>
+<div class="r"><label for="secBarH">Seconds bar thickness<small>% of the screen height</small></label><span class="v" id="secBarHV"></span><input type="range" id="secBarH" min="1" max="10"></div>
+<div class="r"><label for="ambient">Ambient background<small>Soft colour clouds drift slowly behind the digits. Uses a bit more power on this screen</small></label><input type="checkbox" id="ambient"></div>
+<div class="r"><label for="ambientStr">Ambient strength</label><span class="v" id="ambientStrV"></span><input type="range" id="ambientStr" min="1" max="100"></div></section>
 
 <section><h2>Brightness</h2>
 <div class="r"><label for="autoOn">Automatic brightness<small>Dims in proportion to the room light, never below "Darkest it goes"</small></label><input type="checkbox" id="autoOn"></div>
@@ -68,7 +81,7 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div class="r"><label for="glowPmCol">PM glow colour</label><input type="color" id="glowPmCol"></div>
 <div class="r"><label for="glowStr">Glow strength</label><span class="v" id="glowStrV"></span><input type="range" id="glowStr" min="1" max="100"></div>
 <div class="r"><label for="blink">Blinking colon</label><input type="checkbox" id="blink"></div>
-<div class="r"><label for="orient">Screen orientation<small>Auto turns the clock to match which way up the phone is standing</small></label><select id="orient"><option value="0">Auto</option><option value="1">Landscape</option><option value="2">Upside down</option></select></div>
+<div class="r"><label for="orient">Screen orientation<small>Auto turns the clock to match which way up the phone is standing</small></label><select id="orient"><option value="0">Auto</option><option value="1">Landscape</option><option value="2">Upside down</option><option value="3">Portrait (hours above minutes)</option></select></div>
 <div class="r"><label for="shift">Move digits slightly each minute<small>Stops screen burn-in</small></label><input type="checkbox" id="shift"></div></section>
 
 <section><h2>Charge limit</h2>
@@ -106,7 +119,7 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate"];
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -135,7 +148,17 @@ function labels(){
   $("chgStartV").textContent=$("chgStart").value+"%";
   $("glowStrV").textContent=$("glowStr").value+"%";
   var d=new Date(),h=d.getHours(),m=("0"+d.getMinutes()).slice(-2),pm=h>=12;
-  var pv=$("pv");pv.style.color=$("digitCol").value;
+  var pv=$("pv"),dc=$("digitCol").value;
+  if($("todOn").checked){var st=[$("todNight").value,$("todMorn").value,$("todNoon").value,$("todEve").value,$("todNight").value];
+    var hrs=d.getHours()+d.getMinutes()/60,i=Math.floor(hrs/6),t=(hrs-i*6)/6,A=parseInt(st[i].slice(1),16),B=parseInt(st[i+1].slice(1),16);
+    var ch=function(sh){return Math.round(((A>>sh)&255)*(1-t)+((B>>sh)&255)*t)};
+    dc="#"+((1<<24)|(ch(16)<<16)|(ch(8)<<8)|ch(0)).toString(16).slice(1);}
+  pv.style.color=dc;
+  ["todNight","todMorn","todNoon","todEve"].forEach(function(k){$(k).disabled=!$("todOn").checked});$("digitCol").disabled=$("todOn").checked;
+  $("secBarHV").textContent=$("secBarH").value+"%";$("ambientStrV").textContent=$("ambientStr").value+"%";
+  $("secBarH").disabled=!$("secBar").checked;$("ambientStr").disabled=!$("ambient").checked;
+  var bar=$("pvBar");bar.style.display=$("secBar").checked?"block":"none";bar.style.background=dc;
+  bar.style.height=Math.max(2,pv.clientHeight*parseInt($("secBarH").value,10)/100)+"px";bar.style.width=((d.getSeconds()+1)/60*100)+"%";
   var bg=$("bgCol").value;
   if($("glow").checked){
     var c=$("glowPmCol").value;if(!pm)c=$("glowAmCol").value;
@@ -148,7 +171,7 @@ function labels(){
   $("pvT").textContent=h+":"+m;
   $("lblXV").textContent=$("lblX").value+"%";$("lblYV").textContent=$("lblY").value+"%";$("lblSizeV").textContent=$("lblSize").value+"%";
   var L=$("pvLbl"),on=$("ampm").checked&&!$("h24").checked;
-  L.style.display=on?"block":"none";L.textContent=pm?"PM":"AM";L.style.color=$("digitCol").value;
+  L.style.display=on?"block":"none";L.textContent=pm?"PM":"AM";L.style.color=dc;
   L.style.left=$("lblX").value+"%";L.style.top=$("lblY").value+"%";
   L.style.fontSize=(pv.clientHeight*parseInt($("lblSize").value,10)/100/0.72)+"px";
   ["lblX","lblY","lblSize"].forEach(function(k){$(k).disabled=!on});

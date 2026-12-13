@@ -70,6 +70,12 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         heading("Display");
         colourPicker("Digit colour", Prefs.DIGIT_COL, p.digitCol);
         colourPicker("Background colour", Prefs.BG_COL, p.bgCol);
+        checkbox("Digit colour changes through the day (blends between the four colours below)", Prefs.TOD_ON, p.todOn);
+        colourPicker("Night (midnight)", Prefs.TOD_NIGHT, p.todNight);
+        colourPicker("Morning (6 am)", Prefs.TOD_MORN, p.todMorn);
+        colourPicker("Midday (12 noon)", Prefs.TOD_NOON, p.todNoon);
+        colourPicker("Evening (6 pm)", Prefs.TOD_EVE, p.todEve);
+
         checkbox("24-hour clock", Prefs.H24, p.h24);
         checkbox("Show AM / PM (12-hour only)", Prefs.AMPM, p.ampm);
         percentSlider("AM / PM position across (0 = left edge, 100 = right edge)", Prefs.LBL_X, Math.max(1, p.lblX));
@@ -82,6 +88,13 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         checkbox("Blinking colon", Prefs.BLINK, p.blink);
         choice("Screen orientation", Prefs.ORIENT, Prefs.ORIENT_NAMES, p.orient);
         checkbox("Move digits slightly each minute (stops screen burn-in)", Prefs.SHIFT, p.shift);
+
+        heading("Effects");
+        checkbox("Smooth digit changes (segments fade)", Prefs.FADE, p.fade);
+        checkbox("Seconds bar along the bottom", Prefs.SECBAR, p.secBar);
+        percentSlider("Seconds bar thickness (% of screen height)", Prefs.SECBAR_H, p.secBarH);
+        checkbox("Ambient background (slow drifting colour)", Prefs.AMBIENT, p.ambient);
+        percentSlider("Ambient strength", Prefs.AMBIENT_STR, p.ambientStr);
 
         // ---- Brightness ----
         heading("Brightness");

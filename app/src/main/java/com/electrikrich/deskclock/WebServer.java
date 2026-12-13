@@ -259,6 +259,17 @@ public final class WebServer {
         j.put(Prefs.GLOW_STR, p.glowStr);
         j.put(Prefs.BLINK, p.blink);
         j.put(Prefs.ORIENT, p.orient);
+        j.put(Prefs.TOD_ON, p.todOn);
+        j.put(Prefs.TOD_MORN, hex(p.todMorn));
+        j.put(Prefs.TOD_NOON, hex(p.todNoon));
+        j.put(Prefs.TOD_EVE, hex(p.todEve));
+        j.put(Prefs.TOD_NIGHT, hex(p.todNight));
+        j.put("digitNow", hex(p.digitColourNow(java.util.Calendar.getInstance())));
+        j.put(Prefs.FADE, p.fade);
+        j.put(Prefs.SECBAR, p.secBar);
+        j.put(Prefs.SECBAR_H, p.secBarH);
+        j.put(Prefs.AMBIENT, p.ambient);
+        j.put(Prefs.AMBIENT_STR, p.ambientStr);
         j.put(Prefs.SHIFT, p.shift);
         j.put(Prefs.AUTO_ON, p.autoOn);
         j.put(Prefs.AUTO_MIN, p.autoMin);
@@ -302,10 +313,14 @@ public final class WebServer {
         if (j.has(Prefs.LBL_X)) e.putInt(Prefs.LBL_X, Prefs.clamp(j.optInt(Prefs.LBL_X), 0, 100));
         if (j.has(Prefs.LBL_Y)) e.putInt(Prefs.LBL_Y, Prefs.clamp(j.optInt(Prefs.LBL_Y), 0, 100));
         if (j.has(Prefs.LBL_SIZE)) e.putInt(Prefs.LBL_SIZE, Prefs.clamp(j.optInt(Prefs.LBL_SIZE), 3, 40));
-        if (j.has(Prefs.ORIENT)) e.putInt(Prefs.ORIENT, Prefs.clamp(j.optInt(Prefs.ORIENT), 0, 2));
+        if (j.has(Prefs.ORIENT)) e.putInt(Prefs.ORIENT, Prefs.clamp(j.optInt(Prefs.ORIENT), 0, 3));
+        String[] cols = {Prefs.TOD_MORN, Prefs.TOD_NOON, Prefs.TOD_EVE, Prefs.TOD_NIGHT};
+        for (String k : cols) if (j.has(k)) e.putInt(k, colour(j.optString(k), 0xFFFFFFFF));
+        if (j.has(Prefs.SECBAR_H)) e.putInt(Prefs.SECBAR_H, Prefs.clamp(j.optInt(Prefs.SECBAR_H), 1, 10));
+        if (j.has(Prefs.AMBIENT_STR)) e.putInt(Prefs.AMBIENT_STR, Prefs.clamp(j.optInt(Prefs.AMBIENT_STR), 1, 100));
         if (j.has(Prefs.GLOW_STR)) e.putInt(Prefs.GLOW_STR, Prefs.clamp(j.optInt(Prefs.GLOW_STR), 1, 100));
         String[] bools = {Prefs.H24, Prefs.AMPM, Prefs.BLINK, Prefs.SHIFT, Prefs.AUTO_ON,
-                Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW, Prefs.AUTO_UPDATE};
+                Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW, Prefs.AUTO_UPDATE, Prefs.TOD_ON, Prefs.FADE, Prefs.SECBAR, Prefs.AMBIENT};
         for (String k : bools) if (j.has(k)) e.putBoolean(k, j.optBoolean(k));
         if (j.has(Prefs.AUTO_MIN)) e.putInt(Prefs.AUTO_MIN, Prefs.clamp(j.optInt(Prefs.AUTO_MIN), 1, 100));
         if (j.has(Prefs.AUTO_MAX)) e.putInt(Prefs.AUTO_MAX, Prefs.clamp(j.optInt(Prefs.AUTO_MAX), 1, 100));

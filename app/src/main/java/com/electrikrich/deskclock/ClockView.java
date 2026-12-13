@@ -7,11 +7,16 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.view.View;
 
 /**
  * Draws HH:MM as seven-segment digits, as large as the screen allows.
  * Same segment layout as the ESP32 bedside clock (a=1 b=2 c=4 d=8 e=16 f=32 g=64).
+ *
+ * Landscape: "12:34" in one row. Portrait: "12" above "34" with the colon between the rows.
+ * Optional extras: AM/PM label, AM/PM corner glow, segment fades, seconds bar, ambient background.
  */
 public class ClockView extends View {
 
@@ -25,12 +30,57 @@ public class ClockView extends View {
     private static final float COLON_W = 0.45f;   // space taken by the colon
     private static final float SEG_T = 0.19f;     // segment thickness
     private static final float SEG_GAP = 0.025f;  // tiny gap between segments
+    private static final float ROW_GAP = 0.45f;   // portrait: space between the two rows
+    private static final long FADE_MS = 450;      // segment fade time
+
+    private final Paint segPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    {
-        textPaint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+    private final Paint glowPaint = new Paint(Paint.DITHER_FLAG);
+    private final Paint ambPaint = new Paint(Paint.DITHER_FLAG);
+    private final Paint barPaint = new Paint();
+    private final Path path = new Path();
+
+    // time
+    private final int[] digits = {-2, -2, -2, -2};   // -1 = blank, -2 = dash
+    private final int[] prevMask = new int[4];
+    private final long[] fadeStart = new long[4];
+    private boolean colonOn = true;
+    private int amPm = 0;                            // 0 = none, 1 = AM, 2 = PM
+    private boolean isPm = false;
+    private int seconds = 0;
+
+    // look
+    private int digitColour = Color.WHITE;
+    private int bgColour = Color.BLACK;
+    private boolean fadeOn = true;
+    private boolean secBarOn = false;
+    private int secBarH = 1;
+    private boolean ambientOn = false;
+    private int ambientStr = 25;
+
+    // AM/PM label
+    private int lblX = 88, lblY = 88, lblSize = 12;
+
+    // AM/PM glow
+    private boolean glowOn = false;
+    private int glowAm, glowPm, glowStr = 35, glowShaderKey = -1;
+
+    public ClockView(Context c) {
+        super(c);
+        segPaint.setStyle(Paint.Style.FILL);
+        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         textPaint.setTextAlign(Paint.Align.CENTER);
     }
-    private int lblX = 88, lblY = 88, lblSize = 12;   // AM/PM label position and size, % of the screen
+
+    // ------------------------------------------------------------------ settings
+
+    public void setColours(int digit, int background) {
+        if (digit != digitColour || background != bgColour) {
+            digitColour = digit;
+            bgColour = background;
+            invalidate();
+        }
+    }
 
     public void setLabel(int xPct, int yPct, int sizePct) {
         if (xPct != lblX || yPct != lblY || sizePct != lblSize) {
@@ -39,30 +89,6 @@ public class ClockView extends View {
             lblSize = sizePct;
             invalidate();
         }
-    }
-
-    private final Paint segPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path path = new Path();
-
-    private int[] digits = {-2, -2, -2, -2};  // -1 = blank, -2 = dash
-    private boolean colonOn = true;
-    private int amPm = 0;                     // 0 = none, 1 = AM, 2 = PM
-    private int bgColour = Color.BLACK;
-
-    private final Paint glowPaint = new Paint(Paint.DITHER_FLAG);
-    private boolean glowOn = false, isPm = false;
-    private int glowAm, glowPm, glowStr = 35, glowShaderKey = -1;
-
-    public ClockView(Context c) {
-        super(c);
-        segPaint.setStyle(Paint.Style.FILL);
-        segPaint.setColor(Color.WHITE);
-    }
-
-    public void setColours(int digitColour, int background) {
-        segPaint.setColor(digitColour);
-        bgColour = background;
-        invalidate();
     }
 
     /** AM/PM glow: PM = top-right corner, AM = bottom-left. strength 1..100 %. */
@@ -77,49 +103,78 @@ public class ClockView extends View {
         }
     }
 
+    public void setEffects(boolean fade, boolean secBar, int secBarHeightPct, boolean ambient, int ambientStrength) {
+        fadeOn = fade;
+        secBarOn = secBar;
+        secBarH = secBarHeightPct;
+        ambientOn = ambient;
+        ambientStr = ambientStrength;
+        invalidate();
+    }
+
     /**
+     * Called every second.
      * @param ampm label: 0 = none, 1 = "AM", 2 = "PM" (12-hour mode)
      * @param pm   true after midday (drives the background glow, works in 24-hour mode too)
      */
-    public void setTime(int[] d, boolean colon, int ampm, boolean pm) {
+    public void setTime(int[] d, boolean colon, int ampm, boolean pm, int sec) {
         boolean changed = colon != colonOn || ampm != amPm || pm != isPm;
+        long now = SystemClock.uptimeMillis();
         for (int i = 0; i < 4; i++) {
-            if (digits[i] != d[i]) { digits[i] = d[i]; changed = true; }
+            if (digits[i] != d[i]) {
+                prevMask[i] = maskOf(digits[i]);
+                fadeStart[i] = fadeOn ? now : 0;
+                digits[i] = d[i];
+                changed = true;
+            }
         }
         colonOn = colon;
         amPm = ampm;
         isPm = pm;
+        if (sec != seconds) {
+            seconds = sec;
+            if (secBarOn || ambientOn) changed = true;   // these move every second
+        }
         if (changed) invalidate();
     }
 
-    private void drawGlow(Canvas canvas, float w, float h) {
-        // Rebuild the gradient only when the size, colour or AM/PM changes.
-        int key = (int) w * 31 + (int) h * 17 + (isPm ? 1 : 0);
-        if (glowShaderKey != key) {
-            int base = isPm ? glowPm : glowAm;
-            int alpha = Math.round(255 * glowStr / 100f);
-            int inner = (base & 0x00FFFFFF) | (alpha << 24);
-            int mid = (base & 0x00FFFFFF) | ((alpha / 4) << 24);
-            float cx = isPm ? w : 0f;   // PM: top-right, AM: bottom-left
-            float cy = isPm ? 0f : h;
-            float radius = Math.max(w, h) * 0.75f;
-            glowPaint.setShader(new RadialGradient(cx, cy, radius,
-                    new int[]{inner, mid, inner & 0x00FFFFFF},
-                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-            glowShaderKey = key;
-        }
-        canvas.drawRect(0, 0, w, h, glowPaint);
+    private static int maskOf(int value) {
+        if (value >= 0 && value <= 9) return SEGMASK[value];
+        if (value == -2) return 0x40;
+        return 0;
     }
+
+    // ------------------------------------------------------------------ drawing
 
     @Override
     protected void onDraw(Canvas canvas) {
-        canvas.drawColor(bgColour);
-        if (glowOn) drawGlow(canvas, getWidth(), getHeight());
-
         float w = getWidth(), h = getHeight();
+        canvas.drawColor(bgColour);
+        if (ambientOn) drawAmbient(canvas, w, h);
+        if (glowOn) drawGlow(canvas, w, h);
 
-        // Width of the full "88:88" in digit-width units:
-        // 4 digits + gap after digits 1 and 3 + gap, colon, gap in the middle.
+        boolean animating;
+        if (h > w * 1.1f) animating = drawPortrait(canvas, w, h);
+        else animating = drawLandscape(canvas, w, h);
+
+        if (secBarOn) drawSecondsBar(canvas, w, h);
+
+        if (amPm != 0) {
+            // "AM" / "PM" centred on the position chosen in settings (% of the screen)
+            textPaint.setColor(digitColour);
+            textPaint.setTextSize(h * lblSize / 100f / 0.72f);   // cap height ≈ 0.72 × text size
+            float cx = w * lblX / 100f;
+            float cy = h * lblY / 100f;
+            float baseline = cy - (textPaint.ascent() + textPaint.descent()) / 2f;
+            canvas.drawText(amPm == 2 ? "PM" : "AM", cx, baseline, textPaint);
+        }
+
+        if (animating) postInvalidateOnAnimation();
+    }
+
+    /** "12:34" in one row. Returns true while a fade is still running. */
+    private boolean drawLandscape(Canvas canvas, float w, float h) {
+        // Width of "88:88" in digit widths: 4 digits + gaps + colon area.
         float fullW = 4f + 2f * GAP + GAP + COLON_W + GAP;
         // Digit size stays the same whether or not the first digit is blank, so it never jumps.
         float dw = Math.min(w * 0.96f / fullW, h * 0.92f / DIGIT_H);
@@ -127,58 +182,102 @@ public class ClockView extends View {
         float y = (h - dh) / 2f;
 
         // 12-hour times like " 4:55" have a blank first digit: centre only what's visible.
-        boolean firstBlank = digits[0] == -1;
+        boolean firstBlank = digits[0] == -1 && fadeDone(0);
         float shownW = firstBlank ? fullW - 1f - GAP : fullW;
         float x = (w - shownW * dw) / 2f;
 
+        boolean anim = false;
         for (int i = 0; i < 4; i++) {
             if (i == 0 && firstBlank) continue;
-            drawDigit(canvas, x, y, dw, dh, digits[i]);
+            anim |= drawDigit(canvas, i, x, y, dw, dh);
             x += dw;
             if (i == 1) {
                 x += dw * GAP;
-                if (colonOn) drawColon(canvas, x, y, dw, dh);
+                if (colonOn) {
+                    float s = dw * SEG_T, cx = x + dw * COLON_W / 2f;
+                    square(canvas, cx, y + dh * 0.30f, s);
+                    square(canvas, cx, y + dh * 0.70f, s);
+                }
                 x += dw * (COLON_W + GAP);
             } else if (i < 3) {
                 x += dw * GAP;
             }
         }
+        return anim;
+    }
 
-        if (amPm != 0) {
-            // "AM" / "PM" centred on the position chosen in settings (% of the screen)
-            textPaint.setColor(segPaint.getColor());
-            textPaint.setTextSize(h * lblSize / 100f / 0.72f);   // cap height ≈ 0.72 × text size
-            float cx = w * lblX / 100f;
-            float cy = h * lblY / 100f;
-            float baseline = cy - (textPaint.ascent() + textPaint.descent()) / 2f;
-            canvas.drawText(amPm == 2 ? "PM" : "AM", cx, baseline, textPaint);
+    /** "12" above "34", colon dots between the rows. Returns true while a fade is running. */
+    private boolean drawPortrait(Canvas canvas, float w, float h) {
+        float rowW = 2f + GAP;
+        float dw = Math.min(w * 0.88f / rowW, h * 0.9f / (2f * DIGIT_H + ROW_GAP));
+        float dh = dw * DIGIT_H;
+        float top = (h - (2f * dh + ROW_GAP * dw)) / 2f;
+        float y2 = top + dh + ROW_GAP * dw;
+
+        boolean anim = false;
+        // hours row (centre a single digit when the first one is blank)
+        boolean firstBlank = digits[0] == -1 && fadeDone(0);
+        float x = firstBlank ? (w - dw) / 2f : (w - rowW * dw) / 2f;
+        if (!firstBlank) {
+            anim |= drawDigit(canvas, 0, x, top, dw, dh);
+            x += dw * (1f + GAP);
         }
+        anim |= drawDigit(canvas, 1, x, top, dw, dh);
+        // minutes row
+        x = (w - rowW * dw) / 2f;
+        anim |= drawDigit(canvas, 2, x, y2, dw, dh);
+        anim |= drawDigit(canvas, 3, x + dw * (1f + GAP), y2, dw, dh);
+        // colon, turned on its side between the rows
+        if (colonOn) {
+            float s = dw * SEG_T, cy = top + dh + ROW_GAP * dw / 2f;
+            square(canvas, w / 2f - dw * 0.35f, cy, s);
+            square(canvas, w / 2f + dw * 0.35f, cy, s);
+        }
+        return anim;
     }
 
-    private void drawColon(Canvas c, float x, float y, float dw, float dh) {
-        float s = dw * SEG_T;
-        float cx = x + dw * COLON_W / 2f;
-        c.drawRect(cx - s / 2, y + dh * 0.30f - s / 2, cx + s / 2, y + dh * 0.30f + s / 2, segPaint);
-        c.drawRect(cx - s / 2, y + dh * 0.70f - s / 2, cx + s / 2, y + dh * 0.70f + s / 2, segPaint);
+    private boolean fadeDone(int i) {
+        return fadeStart[i] == 0 || SystemClock.uptimeMillis() - fadeStart[i] >= FADE_MS;
     }
 
-    private void drawDigit(Canvas c, float ox, float oy, float dw, float dh, int value) {
-        int m;
-        if (value >= 0 && value <= 9) m = SEGMASK[value];
-        else if (value == -2) m = 0x40;
-        else return;
+    private void square(Canvas c, float cx, float cy, float s) {
+        segPaint.setColor(digitColour);
+        c.drawRect(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2, segPaint);
+    }
 
-        float t = dw * SEG_T;
+    /** Draw digit i at (ox, oy), fading segments that are turning on or off. Returns true if still fading. */
+    private boolean drawDigit(Canvas c, int i, float ox, float oy, float dw, float dh) {
+        int now = maskOf(digits[i]);
+        int old = prevMask[i];
+        float t = 1f;
+        if (fadeStart[i] != 0) {
+            t = (SystemClock.uptimeMillis() - fadeStart[i]) / (float) FADE_MS;
+            if (t >= 1f) { t = 1f; fadeStart[i] = 0; }
+        }
+        // ease in-out
+        float e = t * t * (3f - 2f * t);
+
+        float th = dw * SEG_T;
         float g = dw * SEG_GAP;
         float midY = oy + dh / 2f;
-
-        if ((m & 1) != 0)  hSeg(c, ox, oy + t / 2, dw, t, g);                 // a
-        if ((m & 2) != 0)  vSeg(c, ox + dw - t / 2, oy, midY, t, g);           // b
-        if ((m & 4) != 0)  vSeg(c, ox + dw - t / 2, midY, oy + dh, t, g);      // c
-        if ((m & 8) != 0)  hSeg(c, ox, oy + dh - t / 2, dw, t, g);            // d
-        if ((m & 16) != 0) vSeg(c, ox + t / 2, midY, oy + dh, t, g);           // e
-        if ((m & 32) != 0) vSeg(c, ox + t / 2, oy, midY, t, g);                // f
-        if ((m & 64) != 0) hSeg(c, ox, midY, dw, t, g);                        // g
+        for (int bit = 0; bit < 7; bit++) {
+            boolean on = (now & (1 << bit)) != 0;
+            boolean was = (old & (1 << bit)) != 0 && t < 1f;
+            float a = on ? (was ? 1f : e) : (was ? 1f - e : 0f);
+            if (a <= 0.003f) continue;
+            segPaint.setColor(digitColour);
+            segPaint.setAlpha(Math.round(Color.alpha(digitColour) * a));
+            switch (bit) {
+                case 0: hSeg(c, ox, oy + th / 2, dw, th, g); break;               // a
+                case 1: vSeg(c, ox + dw - th / 2, oy, midY, th, g); break;         // b
+                case 2: vSeg(c, ox + dw - th / 2, midY, oy + dh, th, g); break;    // c
+                case 3: hSeg(c, ox, oy + dh - th / 2, dw, th, g); break;          // d
+                case 4: vSeg(c, ox + th / 2, midY, oy + dh, th, g); break;         // e
+                case 5: vSeg(c, ox + th / 2, oy, midY, th, g); break;              // f
+                default: hSeg(c, ox, midY, dw, th, g); break;                      // g
+            }
+        }
+        return t < 1f;
     }
 
     /** Horizontal segment with pointed ends, centred on line cy. */
@@ -209,5 +308,53 @@ public class ClockView extends View {
         path.lineTo(cx - h, a + h);
         path.close();
         c.drawPath(path, segPaint);
+    }
+
+    /** Thin bar along the bottom edge that fills up over each minute. */
+    private void drawSecondsBar(Canvas c, float w, float h) {
+        float bh = Math.max(2f, h * secBarH / 100f);
+        barPaint.setColor(digitColour);
+        barPaint.setAlpha(28);                                 // faint track
+        c.drawRect(0, h - bh, w, h, barPaint);
+        barPaint.setAlpha(170);                                // filled part
+        c.drawRect(0, h - bh, w * (seconds + 1) / 60f, h, barPaint);
+    }
+
+    /** Two soft colour clouds drifting slowly, their colours turning through the rainbow. */
+    private void drawAmbient(Canvas c, float w, float h) {
+        double t = System.currentTimeMillis() / 1000.0;
+        int alpha = Math.round(255 * 0.6f * ambientStr / 100f);
+        float hue = (float) ((t / 1200.0 * 360.0) % 360.0);    // full colour cycle every 20 minutes
+        float r = Math.max(w, h) * 0.65f;
+        float x1 = (float) (w * (0.5 + 0.38 * Math.sin(t / 420.0)));
+        float y1 = (float) (h * (0.5 + 0.38 * Math.sin(t / 530.0 + 1.0)));
+        float x2 = (float) (w * (0.5 + 0.38 * Math.sin(t / 610.0 + 2.5)));
+        float y2 = (float) (h * (0.5 + 0.38 * Math.cos(t / 470.0)));
+        cloud(c, w, h, x1, y1, r, Color.HSVToColor(alpha, new float[]{hue, 0.85f, 1f}));
+        cloud(c, w, h, x2, y2, r, Color.HSVToColor(alpha, new float[]{(hue + 140f) % 360f, 0.85f, 1f}));
+    }
+
+    private void cloud(Canvas c, float w, float h, float cx, float cy, float r, int col) {
+        ambPaint.setShader(new RadialGradient(cx, cy, r, col, col & 0x00FFFFFF, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, ambPaint);
+    }
+
+    private void drawGlow(Canvas canvas, float w, float h) {
+        // Rebuild the gradient only when the size, colour or AM/PM changes.
+        int key = (int) w * 31 + (int) h * 17 + (isPm ? 1 : 0);
+        if (glowShaderKey != key) {
+            int base = isPm ? glowPm : glowAm;
+            int alpha = Math.round(255 * glowStr / 100f);
+            int inner = (base & 0x00FFFFFF) | (alpha << 24);
+            int mid = (base & 0x00FFFFFF) | ((alpha / 4) << 24);
+            float cx = isPm ? w : 0f;   // PM: top-right, AM: bottom-left
+            float cy = isPm ? 0f : h;
+            float radius = Math.max(w, h) * 0.75f;
+            glowPaint.setShader(new RadialGradient(cx, cy, radius,
+                    new int[]{inner, mid, inner & 0x00FFFFFF},
+                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            glowShaderKey = key;
+        }
+        canvas.drawRect(0, 0, w, h, glowPaint);
     }
 }

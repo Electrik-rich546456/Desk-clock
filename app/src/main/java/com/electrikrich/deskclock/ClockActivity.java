@@ -134,11 +134,13 @@ public class ClockActivity extends Activity implements SensorEventListener {
 
     private void applyPrefs() {
         prefs = Prefs.load(this);
-        clock.setColours(prefs.digitCol, prefs.bgCol);
+        clock.setColours(prefs.digitColourNow(Calendar.getInstance()), prefs.bgCol);
         clock.setGlow(prefs.glow, prefs.glowAmCol, prefs.glowPmCol, prefs.glowStr);
         clock.setLabel(prefs.lblX, prefs.lblY, prefs.lblSize);
+        clock.setEffects(prefs.fade, prefs.secBar, prefs.secBarH, prefs.ambient, prefs.ambientStr);
         setRequestedOrientation(prefs.orient == 2 ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
                 : prefs.orient == 1 ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                : prefs.orient == 3 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT   // portrait, either way up
                 : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);   // auto: either way up, from the accelerometer
         lastShiftMinute = -1;
     }
@@ -177,7 +179,8 @@ public class ClockActivity extends Activity implements SensorEventListener {
         d[2] = m / 10;
         d[3] = m % 10;
         boolean colon = !prefs.blink || now.get(Calendar.SECOND) % 2 == 0;
-        clock.setTime(d, colon, ampm, h >= 12);
+        clock.setColours(prefs.digitColourNow(now), prefs.bgCol);   // changes through the day if that's on
+        clock.setTime(d, colon, ampm, h >= 12, now.get(Calendar.SECOND));
 
         // Nudge the digits a few pixels each minute to spread AMOLED wear.
         if (prefs.shift && m != lastShiftMinute) {

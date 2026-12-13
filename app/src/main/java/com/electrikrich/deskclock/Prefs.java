@@ -17,7 +17,7 @@ public final class Prefs {
     public static final String BLINK = "blink";
     public static final String FLIP = "flip";             // old setting, read once to set ORIENT
     public static final String ORIENT = "orient";         // 0 = auto (follows how it's standing), 1 = landscape, 2 = upside down
-    public static final String[] ORIENT_NAMES = {"Auto (turns with the phone)", "Landscape", "Upside down"};
+    public static final String[] ORIENT_NAMES = {"Auto (turns with the phone)", "Landscape", "Upside down", "Portrait (hours above minutes)"};
     public static final String SHIFT = "shift";
     public static final String AUTO_ON = "autoOn";
     public static final String AUTO_MIN = "autoMin";      // % backlight in the dark (never below 1)
@@ -33,6 +33,16 @@ public final class Prefs {
     public static final String GLOW_AM_COL = "glowAmCol"; // AM glow, bottom-left
     public static final String GLOW_PM_COL = "glowPmCol"; // PM glow, top-right
     public static final String GLOW_STR = "glowStr";      // glow strength %
+    public static final String TOD_ON = "todOn";          // digit colour changes through the day
+    public static final String TOD_MORN = "todMorn";      // 06:00
+    public static final String TOD_NOON = "todNoon";      // 12:00
+    public static final String TOD_EVE = "todEve";        // 18:00
+    public static final String TOD_NIGHT = "todNight";    // 00:00
+    public static final String FADE = "fade";             // segments fade when a digit changes
+    public static final String SECBAR = "secBar";         // seconds bar along the bottom
+    public static final String SECBAR_H = "secBarH";      // its thickness, % of screen height
+    public static final String AMBIENT = "ambient";       // slow drifting colour background
+    public static final String AMBIENT_STR = "ambientStr";
     public static final String AUTO_UPDATE = "autoUpdate"; // check GitHub for a new release daily (~3 am)
     public static final String UPD_LAST = "updLast";       // internal: time of the last check
     public static final String WEB_ON = "webOn";         // web settings page on port 8080
@@ -52,7 +62,8 @@ public final class Prefs {
     public final int orient;
     public final int autoMin, autoMax, manualBri;
     public final float darkLux, brightLux;
-    public final boolean webOn, chgOn, glow, autoUpdate;
+    public final boolean webOn, chgOn, glow, autoUpdate, todOn, fade, secBar, ambient;
+    public final int todMorn, todNoon, todEve, todNight, secBarH, ambientStr;
     public final int glowAmCol, glowPmCol, glowStr;
     public final int lblX, lblY, lblSize;
     public final String webPass;
@@ -64,7 +75,7 @@ public final class Prefs {
         h24 = p.getBoolean(H24, DateFormat.is24HourFormat(c));
         ampm = p.getBoolean(AMPM, true);
         blink = p.getBoolean(BLINK, true);
-        orient = clamp(p.getInt(ORIENT, p.getBoolean(FLIP, false) ? 2 : 0), 0, 2);
+        orient = clamp(p.getInt(ORIENT, p.getBoolean(FLIP, false) ? 2 : 0), 0, 3);
         shift = p.getBoolean(SHIFT, true);
         autoOn = p.getBoolean(AUTO_ON, true);
         autoMin = Math.max(1, p.getInt(AUTO_MIN, 3));
@@ -84,6 +95,16 @@ public final class Prefs {
         glowPmCol = p.getInt(GLOW_PM_COL, 0xFFFF7A1A);   // evening orange
         glowStr = clamp(p.getInt(GLOW_STR, 35), 1, 100);
         autoUpdate = p.getBoolean(AUTO_UPDATE, true);
+        todOn = p.getBoolean(TOD_ON, false);
+        todMorn = p.getInt(TOD_MORN, 0xFF7FD4FF);    // cool morning blue
+        todNoon = p.getInt(TOD_NOON, 0xFFFFFFFF);    // midday white
+        todEve = p.getInt(TOD_EVE, 0xFFFFB347);      // evening amber
+        todNight = p.getInt(TOD_NIGHT, 0xFF4DA3FF);  // night blue
+        fade = p.getBoolean(FADE, true);
+        secBar = p.getBoolean(SECBAR, false);
+        secBarH = clamp(p.getInt(SECBAR_H, 1), 1, 10);
+        ambient = p.getBoolean(AMBIENT, false);
+        ambientStr = clamp(p.getInt(AMBIENT_STR, 25), 1, 100);
         webOn = p.getBoolean(WEB_ON, true);
         webPass = p.getString(WEB_PASS, DEFAULT_WEB_PASS);
         chgOn = p.getBoolean(CHG_ON, false);
@@ -116,6 +137,23 @@ public final class Prefs {
         if (t < 0) t = 0;
         if (t > 1) t = 1;
         return (float) (autoMin + t * (autoMax - autoMin));
+    }
+
+    /** Digit colour right now: the fixed colour, or blended through the day (00, 06, 12, 18 h). */
+    public int digitColourNow(java.util.Calendar now) {
+        if (!todOn) return digitCol;
+        float hours = now.get(java.util.Calendar.HOUR_OF_DAY) + now.get(java.util.Calendar.MINUTE) / 60f;
+        int[] stops = {todNight, todMorn, todNoon, todEve, todNight};
+        int i = (int) (hours / 6f);
+        float t = (hours - i * 6f) / 6f;
+        return blend(stops[i], stops[i + 1], t);
+    }
+
+    public static int blend(int a, int b, float t) {
+        int r = Math.round(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
+        int g = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+        int bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
     }
 
     public static String version(Context c) {

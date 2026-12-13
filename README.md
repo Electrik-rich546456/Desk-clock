@@ -14,6 +14,14 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
   - Power saving on start, or **Apply power saving now** with a report of what worked
 - Back button does nothing. Runs on Android 4.1 and up with no extra libraries.
 
+## Effects
+
+- **Colour through the day:** the digits blend smoothly between four colours: night (midnight), morning (6 am), midday and evening (6 pm).
+- **Smooth digit changes:** segments fade in and out instead of switching.
+- **Seconds bar:** a thin line along the bottom edge that fills up over each minute.
+- **Portrait:** an orientation setting with hours above minutes and the colon between them.
+- **Ambient background:** two soft colour clouds drift slowly behind the digits, turning through the rainbow every 20 minutes. Lit pixels cost power on AMOLED, so keep the strength low.
+
 ## Web settings page
 
 While the clock is running it serves a settings page at `http://<phone-ip>:8080` (the address is shown in the phone's settings screen). It has the same settings as the phone, live light, battery and CPU temperature readings, and the power-saving button.
