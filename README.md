@@ -8,7 +8,7 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 - **Low power:** it only redraws when something changes. An optional power-saving mode turns off the mobile radio, Bluetooth, GPS and NFC but leaves Wi-Fi on. Most of that needs root.
 - **Settings** (long-press the clock), modelled on the ESP32 [bedside_clock](https://github.com/Electrik-rich546456/bedside_clock):
   - Digit colour and background colour (quick swatches or red/green/blue sliders)
-  - 12 or 24-hour, AM/PM dot, blinking colon, upside down
+  - 12 or 24-hour, AM/PM label, AM/PM background glow, blinking colon, upside down
   - Small shift every minute to stop AMOLED burn-in
   - Automatic brightness on or off, darkest and brightest levels, **Set dark now** / **Set bright now** calibration, manual brightness
   - Power saving on start, or **Apply power saving now** with a report of what worked

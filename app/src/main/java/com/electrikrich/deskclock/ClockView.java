@@ -25,7 +25,14 @@ public class ClockView extends View {
     private static final float COLON_W = 0.45f;   // space taken by the colon
     private static final float SEG_T = 0.19f;     // segment thickness
     private static final float SEG_GAP = 0.025f;  // tiny gap between segments
-    private static final float DOT_W = 0.19f;     // AM/PM dot diameter
+    private static final float LABEL_SIZE = 0.40f; // AM/PM text size
+    private static final float LABEL_GAP = 0.14f;  // space between digits and the AM/PM text
+
+    private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    {
+        textPaint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+        textPaint.setTextAlign(Paint.Align.RIGHT);
+    }
 
     private final Paint segPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -64,7 +71,7 @@ public class ClockView extends View {
     }
 
     /**
-     * @param ampm dot: 0 = none, 1 = AM, 2 = PM (12-hour dot)
+     * @param ampm label: 0 = none, 1 = "AM", 2 = "PM" (12-hour mode)
      * @param pm   true after midday (drives the background glow, works in 24-hour mode too)
      */
     public void setTime(int[] d, boolean colon, int ampm, boolean pm) {
@@ -107,13 +114,15 @@ public class ClockView extends View {
         // Width of the full "88:88" in digit-width units:
         // 4 digits + gap after digits 1 and 3 + gap, colon, gap in the middle.
         float fullW = 4f + 2f * GAP + GAP + COLON_W + GAP;
-        // Room for the AM/PM dot on BOTH sides, so the digits stay centred and the dot always fits.
-        // (Only reserved when the dot is in use, so 24-hour mode keeps the biggest digits.)
-        float dotSlot = amPm != 0 ? GAP + DOT_W : 0f;
+        // The AM/PM word sits under the minutes, in the spare space below the digits,
+        // so the digits keep their full size. Reserve that height only when it's shown.
+        float labelH = amPm != 0 ? LABEL_GAP + LABEL_SIZE : 0f;
         // Digit size stays the same whether or not the first digit is blank, so it never jumps.
-        float dw = Math.min(w * 0.96f / (fullW + 2f * dotSlot), h * 0.92f / DIGIT_H);
+        float dw = Math.min(w * 0.96f / fullW, h * 0.92f / (DIGIT_H + labelH));
         float dh = dw * DIGIT_H;
+        // Keep the digits centred when there's room for the word underneath; otherwise centre both.
         float y = (h - dh) / 2f;
+        if (y + dh + labelH * dw > h * 0.97f) y = (h - dh - labelH * dw) / 2f;
 
         // 12-hour times like " 4:55" have a blank first digit: centre only what's visible.
         boolean firstBlank = digits[0] == -1;
@@ -134,11 +143,11 @@ public class ClockView extends View {
         }
 
         if (amPm != 0) {
-            // indicator dot just right of the last digit: top = AM, bottom = PM
-            float r = dw * DOT_W / 2f;
-            float cx = x + dw * GAP + r;
-            float cy = (amPm == 1) ? y + r : y + dh - r;
-            canvas.drawCircle(cx, cy, r, segPaint);
+            // "AM" / "PM" under the minutes, right edge lined up with the last digit
+            textPaint.setColor(segPaint.getColor());
+            textPaint.setTextSize(dw * LABEL_SIZE);
+            float baseline = y + dh + dw * LABEL_GAP - textPaint.ascent();
+            canvas.drawText(amPm == 2 ? "PM" : "AM", x, baseline, textPaint);
         }
     }
 
