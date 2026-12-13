@@ -103,7 +103,14 @@ public class SettingsActivity extends Activity implements SensorEventListener {
                 "projectM / Milkdrop (each band against its own recent average: hits pop out)",
                 "audio-reactive-led-strip (24 bands, one shared auto-gain: follows the overall energy)",
                 "Mix (projectM's punchy hits move the digits, the LED strip's smooth energy drives the glow)"}, p.musicMethod);
-        choice("Movement", Prefs.MUSIC_STYLE, new String[]{"Bounce together (all digits drop and spring back on each hit)", "Knock about (each digit knocked a random way on each hit)"}, p.musicStyle);
+        choice("Movement", Prefs.MUSIC_STYLE, new String[]{
+                "Bounce together (all digits drop and spring back)",
+                "Knock about 3D (each digit knocked its own random way, towards/away from you and tilted)",
+                "Zoom pulse (all digits punch towards you)",
+                "Jelly (squash and stretch)",
+                "Ripple (each hit rolls across left to right)",
+                "Tumble (digits flip and rock in 3D)",
+                "Automatic (changes mode every ~30 s, on a hit)"}, p.musicStyle);
         percentSlider("Movement strength", Prefs.MUSIC_KNOCK, p.musicKnock);
         percentSlider("Background pulse (strength)", Prefs.MUSIC_PULSE, Math.max(1, p.musicPulse));
 

@@ -47,7 +47,7 @@ public final class Prefs {
     public static final String MUSIC_SENS = "musicSens";  // sensitivity %
     public static final String MUSIC_KNOCK = "musicKnock";// how hard bass hits knock the digits %
     public static final String MUSIC_METHOD = "musicMethod"; // 0 = projectM, 1 = audio-reactive-led-strip, 2 = mix
-    public static final String MUSIC_STYLE = "musicStyle";// 0 = bounce together, 1 = wobble
+    public static final String MUSIC_STYLE = "musicStyle";// 0 bounce, 1 knock about 3D, 2 zoom, 3 jelly, 4 ripple, 5 tumble, 6 automatic
     public static final String MUSIC_PULSE = "musicPulse";// background pulse strength %
     public static final String AUTO_UPDATE = "autoUpdate"; // check GitHub for a new release daily (~3 am)
     public static final String UPD_LAST = "updLast";
@@ -114,7 +114,7 @@ public final class Prefs {
         musicSens = clamp(p.getInt(MUSIC_SENS, 50), 1, 100);
         musicKnock = clamp(p.getInt(MUSIC_KNOCK, 50), 1, 100);
         musicPulse = clamp(p.getInt(MUSIC_PULSE, 40), 0, 100);
-        musicStyle = clamp(p.getInt(MUSIC_STYLE, 0), 0, 1);
+        musicStyle = clamp(p.getInt(MUSIC_STYLE, 1), 0, 6);
         musicMethod = clamp(p.getInt(MUSIC_METHOD, 0), 0, 2);
         secBar = p.getBoolean(SECBAR, false);
         secBarH = clamp(p.getInt(SECBAR_H, 1), 1, 10);

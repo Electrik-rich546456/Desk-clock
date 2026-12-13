@@ -349,7 +349,7 @@ public final class WebServer {
         if (j.has(Prefs.MUSIC_SENS)) e.putInt(Prefs.MUSIC_SENS, Prefs.clamp(j.optInt(Prefs.MUSIC_SENS), 1, 100));
         if (j.has(Prefs.MUSIC_KNOCK)) e.putInt(Prefs.MUSIC_KNOCK, Prefs.clamp(j.optInt(Prefs.MUSIC_KNOCK), 1, 100));
         if (j.has(Prefs.MUSIC_METHOD)) e.putInt(Prefs.MUSIC_METHOD, Prefs.clamp(j.optInt(Prefs.MUSIC_METHOD), 0, 2));
-        if (j.has(Prefs.MUSIC_STYLE)) e.putInt(Prefs.MUSIC_STYLE, Prefs.clamp(j.optInt(Prefs.MUSIC_STYLE), 0, 1));
+        if (j.has(Prefs.MUSIC_STYLE)) e.putInt(Prefs.MUSIC_STYLE, Prefs.clamp(j.optInt(Prefs.MUSIC_STYLE), 0, 6));
         if (j.has(Prefs.MUSIC_PULSE)) e.putInt(Prefs.MUSIC_PULSE, Prefs.clamp(j.optInt(Prefs.MUSIC_PULSE), 0, 100));
         if (j.has(Prefs.SECBAR_H)) e.putInt(Prefs.SECBAR_H, Prefs.clamp(j.optInt(Prefs.SECBAR_H), 1, 10));
         if (j.has(Prefs.AMBIENT_STR)) e.putInt(Prefs.AMBIENT_STR, Prefs.clamp(j.optInt(Prefs.AMBIENT_STR), 1, 100));

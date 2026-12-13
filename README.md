@@ -33,8 +33,7 @@ For a microphone in a room, each band also learns the background noise (fan, hum
   - **projectM / Milkdrop:** each band compared with its own recent average. Sharp, punchy reactions to hits.
   - **audio-reactive-led-strip:** that project's pipeline: 24 bands from 200 Hz to 10 kHz, squared, one shared auto-gain (instant rise, slow fall), smoothing, then each band against its own slow peak (its "energy" effect). Smoother, follows the overall energy.
   - **Mix:** projectM's punchy hits move the digits, the LED strip's smooth energy drives the swell and background glow.
-- **Bounce together:** on each hit, all the digits drop and spring back; the whole clock swells slightly with the smoothed bass.
-- **Knock about:** on each hit, every digit is knocked a random way with a twist and springs back.
+- **Movement:** each digit is a little body on springs (side to side, up and down, towards you, squash, and three 3D tilts with perspective), each with its own stiffness and damping so they move out of step. Modes: **Bounce together**, **Knock about 3D** (default), **Zoom pulse**, **Jelly**, **Ripple** (each hit rolls left to right), **Tumble**, and **Automatic** (a different mode every ~30 s, switching on a hit). The whole clock also swells slightly with the smoothed bass.
 - The background glows with the mids and treble. Sliders set sensitivity, movement and glow strength, and the web page has live level meters.
 
 Each block of sound is analysed and thrown away: nothing is recorded or sent. The microphone only runs while the setting is on and the clock is on screen.

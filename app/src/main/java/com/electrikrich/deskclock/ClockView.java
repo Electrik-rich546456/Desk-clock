@@ -61,13 +61,30 @@ public class ClockView extends View {
     // AM/PM label
     private int lblX = 88, lblY = 88, lblSize = 12;
 
-    // Music: the analysis (projectM / LED strip / mix) decides WHEN a hit happens and HOW HARD;
-    // each hit kicks the digits, which are little springs that bounce back. Swell and glow are smooth.
+    // Music: the analysis (projectM / LED strip / mix) decides WHEN a hit happens and HOW HARD.
+    // Each digit is a little physical body on springs: side-to-side, up-down, towards/away from you
+    // (zoom), squash/stretch and three tilts in 3D. Every digit has its own stiffness and damping, so
+    // they wobble and settle out of step instead of moving like one machine. The movement mode only
+    // decides how each hit kicks them. Swell and background glow stay smooth.
+    public static final int STYLE_BOUNCE = 0, STYLE_KNOCK = 1, STYLE_ZOOM = 2, STYLE_JELLY = 3,
+            STYLE_RIPPLE = 4, STYLE_TUMBLE = 5, STYLE_AUTO = 6;
+
+    /** One digit's springs. Positions: x/y in px, z/q as fractions, rx/ry/rz in degrees. */
+    private static final class Body {
+        final float[] pos = new float[7], vel = new float[7];
+        float k, d;                          // this digit's own spring stiffness and damping
+        long pendingAt;                      // a kick waiting to land (for staggered and ripple hits)
+        final float[] pending = new float[7];
+        static final int X = 0, Y = 1, Z = 2, Q = 3, RX = 4, RY = 5, RZ = 6;
+    }
+
     private boolean musicOn = false;
-    private int moveStr = 50, pulseStr = 40, musicStyle = 0;
-    private final float[] offX = new float[4], offY = new float[4], rot = new float[4];
-    private final float[] velX = new float[4], velY = new float[4], velR = new float[4];
+    private int moveStr = 50, pulseStr = 40, musicStyle = 0, autoStyle = STYLE_KNOCK;
+    private long autoSince = 0;
+    private final Body[] body = new Body[4];
     private final java.util.Random rnd = new java.util.Random();
+    private final android.graphics.Camera camera3d = new android.graphics.Camera();
+    private final android.graphics.Matrix m3d = new android.graphics.Matrix();
     private float prevHit = 0f, hitAvg = 0.1f;
     private long lastKick = 0;
     private float swell = 1f, pulseLevel = 0f;
@@ -83,7 +100,15 @@ public class ClockView extends View {
         }
     };
 
-    /** @param style 0 = bounce together, 1 = knock about (each digit knocked a random way) */
+    {
+        for (int i = 0; i < 4; i++) {
+            body[i] = new Body();
+            body[i].k = 120f + rnd.nextFloat() * 90f;    // 120..210: some digits snappier than others
+            body[i].d = 6f + rnd.nextFloat() * 6f;       // 6..12: some wobble longer
+        }
+    }
+
+    /** @param style STYLE_BOUNCE .. STYLE_AUTO */
     public void setMusic(boolean on, int strength, int pulse, int style) {
         moveStr = strength;
         pulseStr = pulse;
@@ -93,7 +118,11 @@ public class ClockView extends View {
         removeCallbacks(musicFrame);
         if (on) post(musicFrame);
         else {
-            for (int i = 0; i < 4; i++) offX[i] = offY[i] = rot[i] = velX[i] = velY[i] = velR[i] = 0f;
+            for (Body bd : body) {
+                java.util.Arrays.fill(bd.pos, 0f);
+                java.util.Arrays.fill(bd.vel, 0f);
+                bd.pendingAt = 0;
+            }
             swell = 1f;
             pulseLevel = 0f;
             invalidate();
@@ -113,9 +142,11 @@ public class ClockView extends View {
     }
 
     private boolean moving() {
-        for (int i = 0; i < 4; i++) {
-            if (Math.abs(offX[i]) > 0.3f || Math.abs(offY[i]) > 0.3f || Math.abs(rot[i]) > 0.05f
-                    || Math.abs(velX[i]) > 2f || Math.abs(velY[i]) > 2f) return true;
+        for (Body bd : body) {
+            if (bd.pendingAt != 0) return true;
+            for (int j = 0; j < 7; j++) {
+                if (Math.abs(bd.pos[j]) > (j <= 1 ? 0.3f : j <= 3 ? 0.002f : 0.1f) || Math.abs(bd.vel[j]) > 0.5f) return true;
+            }
         }
         return Math.abs(swell - 1f) > 0.002f || pulseLevel > 0.01f;
     }
@@ -123,6 +154,64 @@ public class ClockView extends View {
     /** Smoothing that follows rises quickly and falls back more slowly (the LED project's ExpFilter). */
     private static float follow(float cur, float target, float rise, float fall) {
         return cur + (target - cur) * (Math.abs(target) > Math.abs(cur) ? rise : fall);
+    }
+
+    private float r(float lo, float hi) { return lo + rnd.nextFloat() * (hi - lo); }
+    private float sign() { return rnd.nextBoolean() ? 1f : -1f; }
+
+    /** Queue a kick for digit i, landing after delayMs. v = {x, y, z, q, rx, ry, rz} velocities. */
+    private void kick(int i, long now, long delayMs, float... v) {
+        Body bd = body[i];
+        if (bd.pendingAt != 0) apply(bd);             // don't lose an earlier one
+        System.arraycopy(v, 0, bd.pending, 0, 7);
+        bd.pendingAt = now + Math.max(1, delayMs);
+    }
+
+    private static void apply(Body bd) {
+        for (int j = 0; j < 7; j++) bd.vel[j] += bd.pending[j];
+        bd.pendingAt = 0;
+    }
+
+    private void hit(int style, float strength, long now) {
+        float s = moveStr / 50f * (0.6f + 0.6f * Math.min(1.5f, strength));
+        float px = s * lastDw;                        // movement scales with digit size
+        switch (style) {
+            case STYLE_BOUNCE:                        // all drop together and spring back
+                for (int i = 0; i < 4; i++)
+                    kick(i, now, (long) r(0, 15), 0, px * r(3.1f, 3.5f), 0, 0, 0, 0, r(-1, 1) * 15 * s);
+                break;
+            case STYLE_KNOCK:                         // each knocked its own random way, in 3D
+                for (int i = 0; i < 4; i++) {
+                    double ang = rnd.nextDouble() * Math.PI * 2;
+                    float m = px * r(2.5f, 7f);       // some digits get hit much harder than others
+                    kick(i, now, (long) r(0, 45),
+                            (float) Math.cos(ang) * m, (float) Math.sin(ang) * m,
+                            sign() * s * r(1f, 3.2f),            // towards or away from you
+                            0,
+                            sign() * s * r(120, 400), sign() * s * r(120, 400), // 3D tilt
+                            sign() * s * r(60, 220));
+                }
+                break;
+            case STYLE_ZOOM:                          // all punch towards you, with a slight lag
+                for (int i = 0; i < 4; i++)
+                    kick(i, now, (long) r(0, 25), 0, 0, s * r(2.2f, 2.8f), 0, 0, 0, 0);
+                break;
+            case STYLE_JELLY:                         // squash flat, stretch back up
+                for (int i = 0; i < 4; i++)
+                    kick(i, now, (long) r(0, 30), 0, px * r(0.8f, 1.2f), 0, s * r(3.5f, 5f), 0, 0, 0);
+                break;
+            case STYLE_RIPPLE:                        // the hit rolls across, left to right
+                for (int i = 0; i < 4; i++)
+                    kick(i, now, 1 + i * 65L, 0, -px * r(2.6f, 3.2f), s * 0.8f, 0, s * r(80, 140), 0, 0);
+                break;
+            case STYLE_TUMBLE:                        // flip and rock in 3D
+                for (int i = 0; i < 4; i++) {
+                    boolean overX = rnd.nextBoolean();
+                    kick(i, now, (long) r(0, 60), 0, 0, s * 0.5f, 0,
+                            overX ? sign() * s * r(350, 650) : 0, overX ? 0 : sign() * s * r(350, 650), 0);
+                }
+                break;
+        }
     }
 
     private void stepMusic() {
@@ -137,37 +226,34 @@ public class ClockView extends View {
         // analysis methods, whose levels have different sizes).
         float hit = AudioReactor.hitBass;
         hitAvg += (hit - hitAvg) * Math.min(1f, dt * 2f);                   // ~0.5 s average
-        boolean kick = AudioReactor.music && hit > 0.25f && hit > prevHit * 1.3f
+        boolean isHit = AudioReactor.music && hit > 0.25f && hit > prevHit * 1.3f
                 && hit > hitAvg * 1.5f && now - lastKick > 110;
         prevHit = hit;
-        if (kick) {
+        if (isHit) {
             lastKick = now;
-            float k = moveStr / 50f * (0.6f + 0.6f * Math.min(1.5f, hit)) * lastDw;
-            if (musicStyle == 0) {
-                // bounce together: every digit drops down and springs back up
-                for (int i = 0; i < 4; i++) {
-                    velY[i] += k * (3.2f + 0.3f * rnd.nextFloat());
-                    velR[i] += (rnd.nextFloat() - 0.5f) * moveStr * 0.3f;
+            int style = musicStyle;
+            if (style == STYLE_AUTO) {
+                // automatic: switch to another mode every ~30 s, always on a hit
+                if (now - autoSince > 30000) {
+                    int next;
+                    do { next = rnd.nextInt(STYLE_AUTO); } while (next == autoStyle);
+                    autoStyle = next;
+                    autoSince = now;
                 }
-            } else {
-                // knock about: each digit jolts in its own random direction with a twist
-                for (int i = 0; i < 4; i++) {
-                    double ang = rnd.nextDouble() * Math.PI * 2;
-                    velX[i] += (float) Math.cos(ang) * k * (2.5f + rnd.nextFloat() * 3f);
-                    velY[i] += (float) Math.sin(ang) * k * (2.5f + rnd.nextFloat() * 3f);
-                    velR[i] += (rnd.nextFloat() - 0.5f) * moveStr * 2.4f;
-                }
+                style = autoStyle;
             }
+            hit(style, hit, now);
         }
-        // springs pull every digit back home
-        final float spring = 170f, damp = 9f;
-        for (int i = 0; i < 4; i++) {
-            velX[i] += (-spring * offX[i] - damp * velX[i]) * dt;
-            velY[i] += (-spring * offY[i] - damp * velY[i]) * dt;
-            velR[i] += (-spring * rot[i] - damp * velR[i]) * dt;
-            offX[i] += velX[i] * dt;
-            offY[i] += velY[i] * dt;
-            rot[i] += velR[i] * dt;
+
+        // springs: every axis pulls back home, each digit with its own stiffness and damping
+        for (Body bd : body) {
+            if (bd.pendingAt != 0 && now >= bd.pendingAt) apply(bd);
+            for (int j = 0; j < 7; j++) {
+                bd.vel[j] += (-bd.k * bd.pos[j] - bd.d * bd.vel[j]) * dt;
+                bd.pos[j] += bd.vel[j] * dt;
+            }
+            bd.pos[Body.Z] = Math.max(-0.5f, Math.min(1.2f, bd.pos[Body.Z]));
+            bd.pos[Body.Q] = Math.max(-0.45f, Math.min(0.45f, bd.pos[Body.Q]));
         }
         // whole clock swells a little with the smoothed bass
         float sw = 1f + 0.05f * s * Math.min(1.2f, AudioReactor.smBass);
@@ -380,9 +466,25 @@ public class ClockView extends View {
     private boolean drawDigit(Canvas c, int i, float ox, float oy, float dw, float dh) {
         lastDw = dw;
         if (!musicOn) return drawDigitAt(c, i, ox, oy, dw, dh);
+        Body bd = body[i];
+        float cx = ox + dw / 2f, cy = oy + dh / 2f;
         c.save();
-        c.translate(offX[i], offY[i]);
-        c.rotate(rot[i], ox + dw / 2f, oy + dh / 2f);
+        c.translate(bd.pos[Body.X], bd.pos[Body.Y]);
+        // 3D tilt with perspective (android.graphics.Camera), around the digit's centre
+        if (Math.abs(bd.pos[Body.RX]) > 0.05f || Math.abs(bd.pos[Body.RY]) > 0.05f) {
+            camera3d.save();
+            camera3d.rotateX(bd.pos[Body.RX]);
+            camera3d.rotateY(bd.pos[Body.RY]);
+            camera3d.getMatrix(m3d);
+            camera3d.restore();
+            m3d.preTranslate(-cx, -cy);
+            m3d.postTranslate(cx, cy);
+            c.concat(m3d);
+        }
+        c.rotate(bd.pos[Body.RZ], cx, cy);
+        // towards / away from you (zoom) and squash & stretch
+        float z = 1f + bd.pos[Body.Z], q = bd.pos[Body.Q];
+        c.scale(z * (1f + 0.6f * q), z * (1f - q), cx, oy + dh);   // squash keeps its feet on the ground
         boolean r = drawDigitAt(c, i, ox, oy, dw, dh);
         c.restore();
         return r;
