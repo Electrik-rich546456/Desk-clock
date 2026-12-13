@@ -30,7 +30,7 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 
 While the clock is running it serves a settings page at `http://<phone-ip>:8080` (the address is shown in the phone's settings screen). It has the same settings as the phone, live light, battery and CPU temperature readings, and the power-saving button.
 
-- User name `admin`, starting password `supersafeclockpasss1234`. Change it on the page. This repo is public, so anyone who reads it knows the default.
+- User name `admin`, starting password `supersafeclockpasss1234`. Change it on the page: anyone who reads this repo knows the default.
 - "Reset web password to the default" in the phone's settings screen puts it back if you forget it.
 - The page can be switched off in the phone's settings screen.
 
@@ -39,6 +39,8 @@ While the clock is running it serves a settings page at `http://<phone-ip>:8080`
 - **Automatic:** once a day (about 3 am) the clock checks the GitHub releases and, if there's a newer build, downloads it and installs it with root (`pm install -r`), then restarts. Switch it off in settings if you prefer.
 - **Check now:** a button on the web page and in the phone's settings screen.
 - **Upload an APK:** on the web page, as a backup. Android 4.4's own HTTPS is too old for GitHub, so the updater brings its own: Conscrypt (modern TLS) and an up-to-date list of trusted root certificates.
+- **Private repo?** Add a fine-grained GitHub token (read-only Contents on Desk-clock) under Updates on the web page. It's stored only on the phone.
+- Watch the updater with `adb logcat -s DeskClock`.
 - Android only accepts an update signed with the same key, so only real Desk Clock builds can replace it. Without root, Android's installer opens and needs a tap.
 
 ## Charge limit (rooted Galaxy S2)

@@ -48,7 +48,8 @@ public final class Prefs {
     public static final String MUSIC_KNOCK = "musicKnock";// how hard bass hits knock the digits %
     public static final String MUSIC_PULSE = "musicPulse";// background pulse strength %
     public static final String AUTO_UPDATE = "autoUpdate"; // check GitHub for a new release daily (~3 am)
-    public static final String UPD_LAST = "updLast";       // internal: time of the last check
+    public static final String UPD_LAST = "updLast";
+    public static final String GH_TOKEN = "ghToken";      // optional read-only GitHub token (needed for a private repo)       // internal: time of the last check
     public static final String WEB_ON = "webOn";         // web settings page on port 8080
     public static final String WEB_PASS = "webPass";      // optional page password ("" = none)
     public static final String CHG_ON = "chgOn";          // charge limit on/off

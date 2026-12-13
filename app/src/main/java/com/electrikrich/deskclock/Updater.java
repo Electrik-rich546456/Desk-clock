@@ -35,6 +35,13 @@ import javax.net.ssl.SSLSocketFactory;
  */
 public final class Updater {
 
+    private static final String TAG = "DeskClock";
+
+    private static void note(String msg) {
+        Live.updateNote = msg;
+        android.util.Log.i(TAG, "update: " + msg);
+    }
+
     private static final String LATEST = "https://api.github.com/repos/Electrik-rich546456/Desk-clock/releases/latest";
     private static final int AUTO_HOUR = 3;                      // daily check around 3 am
     private static final long AUTO_GAP = 20L * 60 * 60 * 1000;    // at most once every 20 hours
@@ -59,39 +66,44 @@ public final class Updater {
      * @param manual true when started from a button (reports "up to date" too)
      */
     public static synchronized void checkAndInstall(Context c, boolean manual) {
-        if (busy) { Live.updateNote = "Already checking..."; return; }
+        if (busy) { note("Already checking..."); return; }
         busy = true;
         Context app = c.getApplicationContext();
         Prefs.sp(app).edit().putLong(Prefs.UPD_LAST, System.currentTimeMillis()).apply();
         try {
-            Live.updateNote = "Checking GitHub...";
+            note("Checking GitHub...");
             JSONObject rel = new JSONObject(new String(get(app, LATEST), "UTF-8"));
             String tag = rel.optString("tag_name", "");
             int latestCode = buildNumber(tag);
             int mine = myVersionCode(app);
             if (latestCode <= mine) {
-                Live.updateNote = "Up to date (" + Prefs.version(app) + ", latest " + tag + ")";
+                note("Up to date (" + Prefs.version(app) + ", latest " + tag + ")");
                 return;
             }
             String url = null;
             JSONArray assets = rel.optJSONArray("assets");
             for (int i = 0; assets != null && i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
-                if (a.optString("name").endsWith(".apk")) { url = a.optString("browser_download_url"); break; }
+                if (a.optString("name").endsWith(".apk")) {
+                    // The API url works for private repos (with a token); the browser url only for public ones.
+                    url = a.optString("url", a.optString("browser_download_url"));
+                    break;
+                }
             }
-            if (url == null) { Live.updateNote = tag + " has no APK attached"; return; }
-            Live.updateNote = "Downloading " + tag + "...";
+            if (url == null) { note(tag + " has no APK attached"); return; }
+            note("Downloading " + tag + "...");
             File f = new File(app.getCacheDir(), "update.apk");
             OutputStream out = new FileOutputStream(f);
             out.write(get(app, url));
             out.close();
             install(app, f, tag);
         } catch (javax.net.ssl.SSLException e) {
-            Live.updateNote = "Couldn't connect to GitHub securely (" + SecureHttps.engine + "): "
-                    + e.getMessage() + ". Use \"Upload an APK\" on the web page instead.";
+            note("Couldn't connect to GitHub securely (" + SecureHttps.engine + "): "
+                    + e.getMessage() + ". Use \"Upload an APK\" on the web page instead.");
         } catch (Exception e) {
-            Live.updateNote = "Update check failed: " + e.getClass().getSimpleName()
-                    + (e.getMessage() == null ? "" : " - " + e.getMessage());
+            android.util.Log.w(TAG, "update failed", e);
+            note("Update check failed: " + e.getClass().getSimpleName()
+                    + (e.getMessage() == null ? "" : " - " + e.getMessage()));
         } finally {
             busy = false;
         }
@@ -99,7 +111,7 @@ public final class Updater {
 
     /** Install an APK file: silently with root, otherwise via Android's installer. */
     public static void install(Context app, File apk, String label) {
-        Live.updateNote = "Installing " + label + " - the clock will restart";
+        note("Installing " + label + " - the clock will restart");
         String tmp = "/data/local/tmp/deskclock-update.apk";
         String restart = "am start -n " + app.getPackageName() + "/.ClockActivity";
         // Run detached so it carries on after Android stops this app to replace it.
@@ -115,9 +127,9 @@ public final class Updater {
             i.setDataAndType(Uri.fromFile(apk), "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             app.startActivity(i);
-            Live.updateNote = "No root - tap Install on the phone to finish updating to " + label;
+            note("No root - tap Install on the phone to finish updating to " + label);
         } catch (Exception e) {
-            Live.updateNote = "Couldn't start the installer: " + e.getClass().getSimpleName();
+            note("Couldn't start the installer: " + e.getClass().getSimpleName());
         }
     }
 
@@ -165,7 +177,12 @@ public final class Updater {
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
             c.setRequestProperty("User-Agent", "DeskClock-Updater");
-            c.setRequestProperty("Accept", url.contains("api.github.com") ? "application/vnd.github+json" : "application/octet-stream");
+            boolean api = url.contains("api.github.com");
+            boolean asset = api && url.contains("/releases/assets/");
+            c.setRequestProperty("Accept", asset ? "application/octet-stream" : (api ? "application/vnd.github+json" : "*/*"));
+            String token = Prefs.sp(app).getString(Prefs.GH_TOKEN, "");
+            if (api && token.length() > 0) c.setRequestProperty("Authorization", "Bearer " + token);
+            android.util.Log.i(TAG, "update: GET " + url + (api && token.length() > 0 ? " (with token)" : ""));
             int code = c.getResponseCode();
             if (code >= 300 && code < 400) {
                 url = c.getHeaderField("Location");
@@ -173,6 +190,10 @@ public final class Updater {
                 if (url == null) throw new Exception("redirect without location");
                 continue;
             }
+            android.util.Log.i(TAG, "update: HTTP " + code);
+            if (code == 404 && api && Prefs.sp(app).getString(Prefs.GH_TOKEN, "").length() == 0)
+                throw new Exception("HTTP 404 - the repo is private, so add a read-only GitHub token on the web page (Updates)");
+            if (code == 401 || code == 403) throw new Exception("HTTP " + code + " - the GitHub token was refused (expired, or no access to Desk-clock?)");
             if (code != 200) throw new Exception("HTTP " + code);
             InputStream in = c.getInputStream();
             ByteArrayOutputStream b = new ByteArrayOutputStream();

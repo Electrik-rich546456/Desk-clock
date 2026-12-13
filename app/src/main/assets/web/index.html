@@ -108,6 +108,8 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 
 <section><h2>Updates</h2>
 <div class="r"><label for="autoUpdate">Update automatically<small>Checks GitHub once a day, about 3 am, and installs a newer version</small></label><input type="checkbox" id="autoUpdate"></div>
+<div class="r"><label for="ghToken">GitHub token<small id="tokHelp">Needed because Desk-clock is a private repo. Make a fine-grained token with read-only "Contents" access to Desk-clock only. Stored on the phone, never shown again</small></label><input type="password" id="ghToken" autocomplete="off" placeholder="github_pat_..."></div>
+<div class="btns"><button class="g" onclick="saveToken(false)">Save token</button><button class="g" onclick="saveToken(true)">Remove token</button></div>
 <div class="btns"><button class="g" id="updBtn" onclick="checkUpd()">Check for updates now</button></div>
 <div class="r"><label for="apk">Upload an APK<small>From the Releases page. Use this if the phone can't reach GitHub</small></label><input type="file" id="apk" accept=".apk" style="max-width:50%"></div>
 <div class="btns"><button class="g" onclick="upload()">Install uploaded APK</button></div>
@@ -145,6 +147,7 @@ function fill(s,all){
   $("chgOn").disabled=!s.chgSupported;
   $("pwrReport").textContent=s.powerReport||"";
   $("updNote").textContent=s.updateNote||"";
+  $("ghToken").placeholder=s.hasToken?"token saved (paste to replace)":"github_pat_...";
   meters(s);
   $("sBatt").textContent=s.battPct+"%, "+(s.battMv/1000).toFixed(2)+" V, "+s.battStatus+" ("+s.plugged+")";
   $("sBattT").textContent=s.battTemp===null?"-":s.battTemp.toFixed(1)+" °C";
@@ -206,6 +209,8 @@ function meters(s){
   $("mB").style.height=(s.lvBass||0)+"%";$("mM").style.height=(s.lvMid||0)+"%";$("mH").style.height=(s.lvHigh||0)+"%";
   $("micStatus").textContent=s.micStatus||"-";}
 setInterval(function(){if($("music").checked&&!busy&&!document.hidden)api("/api/state").then(meters).catch(function(){})},400);
+function saveToken(clear){var t=$("ghToken").value.trim();if(!clear&&!t){toast("Paste a token first");return}
+  api("/api/save",clear?{clearToken:true}:{ghToken:t}).then(function(s){fill(s,false);$("ghToken").value="";toast(clear?"Token removed":"Token saved")})}
 function checkUpd(){api("/api/update",{}).then(function(s){fill(s,false);toast("Checking - watch the message below")})}
 function upload(){var f=$("apk").files[0];if(!f){toast("Choose an APK file first");return}
   $("updNote").textContent="Uploading "+f.name+"...";
