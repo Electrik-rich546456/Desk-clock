@@ -213,7 +213,7 @@ public final class WebServer {
         j.put(Prefs.GLOW_PM_COL, hex(p.glowPmCol));
         j.put(Prefs.GLOW_STR, p.glowStr);
         j.put(Prefs.BLINK, p.blink);
-        j.put(Prefs.FLIP, p.flip);
+        j.put(Prefs.ORIENT, p.orient);
         j.put(Prefs.SHIFT, p.shift);
         j.put(Prefs.AUTO_ON, p.autoOn);
         j.put(Prefs.AUTO_MIN, p.autoMin);
@@ -255,8 +255,9 @@ public final class WebServer {
         if (j.has(Prefs.LBL_X)) e.putInt(Prefs.LBL_X, Prefs.clamp(j.optInt(Prefs.LBL_X), 0, 100));
         if (j.has(Prefs.LBL_Y)) e.putInt(Prefs.LBL_Y, Prefs.clamp(j.optInt(Prefs.LBL_Y), 0, 100));
         if (j.has(Prefs.LBL_SIZE)) e.putInt(Prefs.LBL_SIZE, Prefs.clamp(j.optInt(Prefs.LBL_SIZE), 3, 40));
+        if (j.has(Prefs.ORIENT)) e.putInt(Prefs.ORIENT, Prefs.clamp(j.optInt(Prefs.ORIENT), 0, 2));
         if (j.has(Prefs.GLOW_STR)) e.putInt(Prefs.GLOW_STR, Prefs.clamp(j.optInt(Prefs.GLOW_STR), 1, 100));
-        String[] bools = {Prefs.H24, Prefs.AMPM, Prefs.BLINK, Prefs.FLIP, Prefs.SHIFT, Prefs.AUTO_ON,
+        String[] bools = {Prefs.H24, Prefs.AMPM, Prefs.BLINK, Prefs.SHIFT, Prefs.AUTO_ON,
                 Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW};
         for (String k : bools) if (j.has(k)) e.putBoolean(k, j.optBoolean(k));
         if (j.has(Prefs.AUTO_MIN)) e.putInt(Prefs.AUTO_MIN, Prefs.clamp(j.optInt(Prefs.AUTO_MIN), 1, 100));

@@ -80,7 +80,7 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         colourPicker("PM glow colour", Prefs.GLOW_PM_COL, p.glowPmCol);
         percentSlider("Glow strength", Prefs.GLOW_STR, p.glowStr);
         checkbox("Blinking colon", Prefs.BLINK, p.blink);
-        checkbox("Upside down", Prefs.FLIP, p.flip);
+        choice("Screen orientation", Prefs.ORIENT, Prefs.ORIENT_NAMES, p.orient);
         checkbox("Move digits slightly each minute (stops screen burn-in)", Prefs.SHIFT, p.shift);
 
         // ---- Brightness ----
@@ -238,6 +238,24 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         b.setText(s);
         b.setOnClickListener(l);
         return b;
+    }
+
+    private void choice(String label, final String key, String[] options, int value) {
+        list.addView(text(label, 15));
+        android.widget.RadioGroup g = new android.widget.RadioGroup(this);
+        for (int i = 0; i < options.length; i++) {
+            android.widget.RadioButton b = new android.widget.RadioButton(this);
+            b.setId(1000 + i);
+            b.setText(options[i]);
+            g.addView(b);
+        }
+        g.check(1000 + value);
+        g.setOnCheckedChangeListener(new android.widget.RadioGroup.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.RadioGroup group, int id) {
+                sp.edit().putInt(key, id - 1000).apply();
+            }
+        });
+        list.addView(g);
     }
 
     private void checkbox(String label, final String key, boolean value) {

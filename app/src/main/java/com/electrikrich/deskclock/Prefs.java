@@ -15,7 +15,9 @@ public final class Prefs {
     public static final String H24 = "h24";
     public static final String AMPM = "ampm";
     public static final String BLINK = "blink";
-    public static final String FLIP = "flip";
+    public static final String FLIP = "flip";             // old setting, read once to set ORIENT
+    public static final String ORIENT = "orient";         // 0 = auto (follows how it's standing), 1 = landscape, 2 = upside down
+    public static final String[] ORIENT_NAMES = {"Auto (turns with the phone)", "Landscape", "Upside down"};
     public static final String SHIFT = "shift";
     public static final String AUTO_ON = "autoOn";
     public static final String AUTO_MIN = "autoMin";      // % backlight in the dark (never below 1)
@@ -44,7 +46,8 @@ public final class Prefs {
     public static final String DEFAULT_WEB_PASS = "supersafeclockpasss1234";
 
     public final int digitCol, bgCol;
-    public final boolean h24, ampm, blink, flip, shift, autoOn, powerSave;
+    public final boolean h24, ampm, blink, shift, autoOn, powerSave;
+    public final int orient;
     public final int autoMin, autoMax, manualBri;
     public final float darkLux, brightLux;
     public final boolean webOn, chgOn, glow;
@@ -59,7 +62,7 @@ public final class Prefs {
         h24 = p.getBoolean(H24, DateFormat.is24HourFormat(c));
         ampm = p.getBoolean(AMPM, true);
         blink = p.getBoolean(BLINK, true);
-        flip = p.getBoolean(FLIP, false);
+        orient = clamp(p.getInt(ORIENT, p.getBoolean(FLIP, false) ? 2 : 0), 0, 2);
         shift = p.getBoolean(SHIFT, true);
         autoOn = p.getBoolean(AUTO_ON, true);
         autoMin = Math.max(1, p.getInt(AUTO_MIN, 3));

@@ -19,7 +19,7 @@ h2+.r{border-top:0}
 .v{color:var(--mut);font-variant-numeric:tabular-nums;text-align:right;min-width:3.5em}
 input[type=color]{width:56px;height:34px;border:1px solid var(--line);border-radius:8px;background:none;padding:2px}
 input[type=range]{width:40%;accent-color:var(--acc)}
-input[type=password]{background:#0e1013;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;max-width:58%}
+select,input[type=password]{background:#0e1013;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;max-width:58%}
 input[type=checkbox]{width:44px;height:26px;appearance:none;-webkit-appearance:none;background:#2b303b;border-radius:13px;position:relative;transition:.15s;flex:none;margin:0}
 input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#cfd3dc;transition:.15s}
 input[type=checkbox]:checked{background:var(--acc)}
@@ -68,7 +68,7 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div class="r"><label for="glowPmCol">PM glow colour</label><input type="color" id="glowPmCol"></div>
 <div class="r"><label for="glowStr">Glow strength</label><span class="v" id="glowStrV"></span><input type="range" id="glowStr" min="1" max="100"></div>
 <div class="r"><label for="blink">Blinking colon</label><input type="checkbox" id="blink"></div>
-<div class="r"><label for="flip">Upside down</label><input type="checkbox" id="flip"></div>
+<div class="r"><label for="orient">Screen orientation<small>Auto turns the clock to match which way up the phone is standing</small></label><select id="orient"><option value="0">Auto</option><option value="1">Landscape</option><option value="2">Upside down</option></select></div>
 <div class="r"><label for="shift">Move digits slightly each minute<small>Stops screen burn-in</small></label><input type="checkbox" id="shift"></div></section>
 
 <section><h2>Charge limit</h2>
@@ -99,7 +99,7 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","flip","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize"];
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -147,7 +147,7 @@ function labels(){
   ["autoMin","autoMax"].forEach(function(k){$(k).disabled=!$("autoOn").checked});
   ["chgStop","chgStart"].forEach(function(k){$(k).disabled=!$("chgOn").checked||!S.chgSupported});
 }
-function collect(){var o={};ids.forEach(function(k){var e=$(k);o[k]=e.type==="checkbox"?e.checked:(e.type==="range"?parseInt(e.value,10):e.value)});return o}
+function collect(){var o={};ids.forEach(function(k){var e=$(k);o[k]=e.type==="checkbox"?e.checked:((e.type==="range"||e.tagName==="SELECT")?parseInt(e.value,10):e.value)});return o}
 function changed(){
   // keep "start again" at least 5% below "stop"
   var a=parseInt($("chgStop").value,10),b=parseInt($("chgStart").value,10);
