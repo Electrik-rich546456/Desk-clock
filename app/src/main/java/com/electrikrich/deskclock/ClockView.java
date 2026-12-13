@@ -63,7 +63,9 @@ public class ClockView extends View {
 
     // music: each digit is a little spring that bass hits knock about; mids/highs pulse the background
     private boolean musicOn = false;
-    private int knockStr = 50, pulseStr = 40;
+    private int knockStr = 50, pulseStr = 40, musicStyle = 0, syncOffset = 150;
+    private boolean syncOn = true;
+    private long lastBeatFired = 0;
     private final float[] offX = new float[4], offY = new float[4], rot = new float[4];
     private final float[] velX = new float[4], velY = new float[4], velR = new float[4];
     private final java.util.Random rnd = new java.util.Random();
@@ -73,7 +75,8 @@ public class ClockView extends View {
     private final Runnable musicFrame = new Runnable() {
         @Override public void run() {
             if (!musicOn) return;
-            boolean active = AudioReactor.bassHit || AudioReactor.mid > 0.01f || AudioReactor.high > 0.01f || moving();
+            boolean active = AudioReactor.bassHit || AudioReactor.mid > 0.01f || AudioReactor.high > 0.01f || moving()
+                    || locked();
             if (active) invalidate();
             postDelayed(this, active ? 33 : 40);    // ~30 fps while there's music; quick idle checks so a hit shows at once
         }
@@ -121,6 +124,17 @@ public class ClockView extends View {
         }
     }
 
+    public void setMusicStyle(int style, boolean sync, int offsetMs) {
+        musicStyle = style;
+        syncOn = sync;
+        syncOffset = offsetMs;
+    }
+
+    /** True while the tempo is locked and beats are being predicted. */
+    private boolean locked() {
+        return syncOn && AudioReactor.beatPeriod > 0f && AudioReactor.beatConf > 0.25f;
+    }
+
     public void setMusic(boolean on, int knock, int pulse) {
         knockStr = knock;
         pulseStr = pulse;
@@ -159,14 +173,40 @@ public class ClockView extends View {
         long now = SystemClock.uptimeMillis();
         float dt = lastFrame == 0 ? 0.033f : Math.min(0.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
-        if (AudioReactor.bassHit) {
+        boolean beat = false;
+        if (locked()) {
+            // Tempo lock: bounce on the PREDICTED beat. The anchor is when a beat was heard, which is
+            // late by the mic delay, so shift it earlier by the sync offset; then step on by whole beats.
             AudioReactor.bassHit = false;
-            float k = knockStr / 50f * (0.5f + AudioReactor.bass) * lastDw;
-            for (int i = 0; i < 4; i++) {
-                double a = rnd.nextDouble() * Math.PI * 2;
-                velX[i] += (float) Math.cos(a) * k * (2.5f + rnd.nextFloat() * 3f);
-                velY[i] += (float) Math.sin(a) * k * (2.5f + rnd.nextFloat() * 3f);
-                velR[i] += (rnd.nextFloat() - 0.5f) * knockStr * 2.4f;
+            float p = AudioReactor.beatPeriod;
+            long anchor = AudioReactor.beatAnchor - syncOffset;
+            long k = (long) Math.floor((now - anchor) / p);
+            long beatTime = anchor + Math.round(k * p);          // most recent predicted beat
+            if (beatTime > lastBeatFired + p * 0.5f && now - beatTime < 70) {
+                lastBeatFired = beatTime;
+                beat = true;
+            }
+        } else if (AudioReactor.bassHit) {
+            AudioReactor.bassHit = false;                        // no lock yet: react to each heard beat
+            beat = true;
+            lastBeatFired = now;
+        }
+        if (beat) {
+            float k = knockStr / 50f * (0.6f + 0.6f * AudioReactor.bass) * lastDw;
+            if (musicStyle == 0) {
+                // bounce together: every digit drops down and springs back up
+                for (int i = 0; i < 4; i++) {
+                    velY[i] += k * (3.2f + 0.3f * rnd.nextFloat());
+                    velR[i] += (rnd.nextFloat() - 0.5f) * knockStr * 0.3f;
+                }
+            } else {
+                // knock about: each digit jolts in its own direction with a twist
+                for (int i = 0; i < 4; i++) {
+                    double a = rnd.nextDouble() * Math.PI * 2;
+                    velX[i] += (float) Math.cos(a) * k * (2.5f + rnd.nextFloat() * 3f);
+                    velY[i] += (float) Math.sin(a) * k * (2.5f + rnd.nextFloat() * 3f);
+                    velR[i] += (rnd.nextFloat() - 0.5f) * knockStr * 2.4f;
+                }
             }
         }
         final float spring = 170f, damp = 9f;

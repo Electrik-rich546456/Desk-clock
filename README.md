@@ -24,7 +24,7 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 
 ## Music
 
-"React to music" listens through the phone's microphone (the music is usually playing from another device). Bass hits knock the digits about on little springs, and mids and highs pulse the background in the digit colour. Gain adjusts itself to the room, and there are sliders for sensitivity, knock strength and pulse strength, plus live level meters on the web page. Each 46 ms of sound is analysed and thrown away: nothing is recorded or sent. The microphone only runs while the setting is on and the clock is on screen.
+"React to music" listens through the phone's microphone (the music is usually playing from another device). Beats are found with spectral-flux onset detection in the 30-300 Hz range a phone mic can actually hear, and the tempo (70-200 BPM: hip-hop, house, EDM, dubstep, DnB, jungle) is locked by finding the bar length first, then splitting it into beats. Bounces fire on predicted beats, with a sync offset slider to make up for the microphone delay. The digits either bounce together or get knocked about on little springs, and mids and highs pulse the background in the digit colour. Gain adjusts itself to the room, and there are sliders for sensitivity, knock strength and pulse strength, plus live level meters on the web page. Each 46 ms of sound is analysed and thrown away: nothing is recorded or sent. The microphone only runs while the setting is on and the clock is on screen.
 
 ## Web settings page
 

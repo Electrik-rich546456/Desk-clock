@@ -160,6 +160,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
         clock.setGlow(prefs.glow, prefs.glowAmCol, prefs.glowPmCol, prefs.glowStr);
         clock.setLabel(prefs.lblX, prefs.lblY, prefs.lblSize);
         clock.setEffects(prefs.fade, prefs.secBar, prefs.secBarH, prefs.ambient, prefs.ambientStr);
+        clock.setMusicStyle(prefs.musicStyle, prefs.musicSync, prefs.musicOffset);
         clock.setMusic(prefs.music, prefs.musicKnock, prefs.musicPulse);
         if (resumed) syncMic();
         setRequestedOrientation(prefs.orient == 2 ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
