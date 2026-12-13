@@ -38,7 +38,7 @@ public final class WebServer {
     private static WebServer instance;
 
     private final Context app;
-    private final ExecutorService pool = Executors.newFixedThreadPool(2);
+    private final ExecutorService pool = Executors.newFixedThreadPool(4);   // one can be busy streaming levels
     private volatile ServerSocket server;
     private volatile boolean running;
 
@@ -159,6 +159,8 @@ public final class WebServer {
     private void route(OutputStream out, String method, String path, String body) throws Exception {
         if ("GET".equals(method) && ("/".equals(path) || "/index.html".equals(path))) {
             send(out, 200, "text/html; charset=utf-8", page(), null);
+        } else if ("GET".equals(method) && "/api/levels".equals(path)) {
+            streamLevels(out);
         } else if ("GET".equals(method) && "/api/state".equals(path)) {
             sendJson(out, state());
         } else if ("POST".equals(method) && "/api/save".equals(path)) {
@@ -192,6 +194,21 @@ public final class WebServer {
             sendJson(out, state());
         } else {
             send(out, 404, "text/plain", "Not found".getBytes("UTF-8"), null);
+        }
+    }
+
+    /** Live music levels as a server-sent event stream, ~20 per second, for the meters. */
+    private void streamLevels(OutputStream out) throws Exception {
+        out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n"
+                + "Connection: close\r\n\r\n").getBytes("ISO-8859-1"));
+        out.flush();
+        long end = System.currentTimeMillis() + 10 * 60 * 1000;   // the page reconnects after 10 minutes
+        while (running && System.currentTimeMillis() < end) {
+            String msg = "data: " + Math.round(AudioReactor.bass * 100) + "," + Math.round(AudioReactor.mid * 100)
+                    + "," + Math.round(AudioReactor.high * 100) + "," + AudioReactor.status + "\n\n";
+            out.write(msg.getBytes("UTF-8"));   // throws when the browser closes the page: that ends the stream
+            out.flush();
+            Thread.sleep(50);
         }
     }
 

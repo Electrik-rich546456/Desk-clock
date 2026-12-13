@@ -14,7 +14,8 @@ import android.media.MediaRecorder;
 final class AudioReactor {
 
     private static final int RATE = 22050;
-    private static final int N = 1024;                 // FFT size: ~46 ms, ~21.5 Hz per bin
+    private static final int N = 1024;                 // FFT size: ~46 ms window, ~21.5 Hz per bin
+    private static final int HOP = 512;                // new analysis every ~23 ms (windows overlap by half)
 
     static volatile float bass, mid, high;             // smoothed levels 0..1
     static volatile boolean bassHit;                   // set on a bass kick, cleared by the clock
@@ -49,8 +50,9 @@ final class AudioReactor {
         AudioRecord rec = null;
         try {
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            // Smallest buffer the phone allows: less sound waiting in the queue = less delay.
             rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, N * 4));
+                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, HOP * 2 * 2));
             if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
                 status = "Microphone not available";
                 running = false;
@@ -59,7 +61,8 @@ final class AudioReactor {
             rec.startRecording();
             status = "Listening";
 
-            short[] pcm = new short[N];
+            short[] pcm = new short[N];      // sliding window: newest HOP samples at the end
+            short[] hop = new short[HOP];
             float[] re = new float[N], im = new float[N], win = new float[N];
             for (int i = 0; i < N; i++) win[i] = (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)));  // Hann
 
@@ -70,12 +73,14 @@ final class AudioReactor {
 
             while (running) {
                 int got = 0;
-                while (got < N && running) {
-                    int n = rec.read(pcm, got, N - got);
+                while (got < HOP && running) {
+                    int n = rec.read(hop, got, HOP - got);
                     if (n <= 0) break;
                     got += n;
                 }
-                if (got < N) continue;
+                if (got < HOP) continue;
+                System.arraycopy(pcm, HOP, pcm, 0, N - HOP);
+                System.arraycopy(hop, 0, pcm, N - HOP, HOP);
 
                 for (int i = 0; i < N; i++) { re[i] = pcm[i] / 32768f * win[i]; im[i] = 0f; }
                 fft(re, im);
@@ -85,9 +90,9 @@ final class AudioReactor {
                 float h = band(re, im, 2000, 8000);
 
                 // auto gain: peaks fall slowly (~4 s), rise instantly
-                pkB = Math.max(b, pkB * 0.985f); pkB = Math.max(pkB, 1e-4f);
-                pkM = Math.max(m, pkM * 0.985f); pkM = Math.max(pkM, 1e-4f);
-                pkH = Math.max(h, pkH * 0.985f); pkH = Math.max(pkH, 1e-4f);
+                pkB = Math.max(b, pkB * 0.9925f); pkB = Math.max(pkB, 1e-4f);
+                pkM = Math.max(m, pkM * 0.9925f); pkM = Math.max(pkM, 1e-4f);
+                pkH = Math.max(h, pkH * 0.9925f); pkH = Math.max(pkH, 1e-4f);
 
                 float gain = 0.5f + sensitivity / 50f;        // 1..100 -> 0.52..2.5
                 float nb = clamp01(b / pkB * gain - 0.25f);
@@ -97,18 +102,18 @@ final class AudioReactor {
                 // silence gate: learn the room's background noise level (follows it down fast,
                 // up slowly) and ignore anything that isn't clearly louder than that
                 float total = b + m + h;
-                floor = total < floor ? total : floor * 1.0003f;   // rises ~2x in 2 minutes
+                floor = total < floor ? total : floor * 1.00015f;   // rises ~2x in 2 minutes
                 if (total < floor * 2f) { nb = nm = nh = 0f; }
 
                 // fast attack, slower release
-                sB = nb > sB ? nb : sB * 0.80f + nb * 0.20f;
-                sM = nm > sM ? sM * 0.4f + nm * 0.6f : sM * 0.85f + nm * 0.15f;
-                sH = nh > sH ? sH * 0.4f + nh * 0.6f : sH * 0.85f + nh * 0.15f;
+                sB = nb > sB ? nb : sB * 0.89f + nb * 0.11f;
+                sM = nm > sM ? sM * 0.25f + nm * 0.75f : sM * 0.92f + nm * 0.08f;
+                sH = nh > sH ? sH * 0.25f + nh * 0.75f : sH * 0.92f + nh * 0.08f;
                 bass = sB; mid = sM; high = sH;
 
                 // kick: bass jumps well above its running average
                 if (b > avgB * 1.6f && nb > 0.45f) bassHit = true;
-                avgB = avgB * 0.9f + b * 0.1f;
+                avgB = avgB * 0.95f + b * 0.05f;
             }
         } catch (Throwable t) {
             status = "Microphone error: " + t.getClass().getSimpleName();

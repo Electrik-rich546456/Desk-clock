@@ -75,7 +75,7 @@ public class ClockView extends View {
             if (!musicOn) return;
             boolean active = AudioReactor.bassHit || AudioReactor.mid > 0.01f || AudioReactor.high > 0.01f || moving();
             if (active) invalidate();
-            postDelayed(this, active ? 33 : 120);   // ~30 fps while there's music, idle check otherwise
+            postDelayed(this, active ? 33 : 40);    // ~30 fps while there's music; quick idle checks so a hit shows at once
         }
     };
 
