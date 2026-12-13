@@ -133,6 +133,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
         prefs = Prefs.load(this);
         clock.setColours(prefs.digitCol, prefs.bgCol);
         clock.setGlow(prefs.glow, prefs.glowAmCol, prefs.glowPmCol, prefs.glowStr);
+        clock.setLabel(prefs.lblX, prefs.lblY, prefs.lblSize);
         setRequestedOrientation(prefs.flip
                 ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
                 : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);

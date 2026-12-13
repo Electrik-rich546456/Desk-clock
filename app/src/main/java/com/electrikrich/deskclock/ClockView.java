@@ -25,13 +25,20 @@ public class ClockView extends View {
     private static final float COLON_W = 0.45f;   // space taken by the colon
     private static final float SEG_T = 0.19f;     // segment thickness
     private static final float SEG_GAP = 0.025f;  // tiny gap between segments
-    private static final float LABEL_SIZE = 0.40f; // AM/PM text size
-    private static final float LABEL_GAP = 0.14f;  // space between digits and the AM/PM text
-
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     {
         textPaint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
-        textPaint.setTextAlign(Paint.Align.RIGHT);
+        textPaint.setTextAlign(Paint.Align.CENTER);
+    }
+    private int lblX = 88, lblY = 88, lblSize = 12;   // AM/PM label position and size, % of the screen
+
+    public void setLabel(int xPct, int yPct, int sizePct) {
+        if (xPct != lblX || yPct != lblY || sizePct != lblSize) {
+            lblX = xPct;
+            lblY = yPct;
+            lblSize = sizePct;
+            invalidate();
+        }
     }
 
     private final Paint segPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -114,15 +121,10 @@ public class ClockView extends View {
         // Width of the full "88:88" in digit-width units:
         // 4 digits + gap after digits 1 and 3 + gap, colon, gap in the middle.
         float fullW = 4f + 2f * GAP + GAP + COLON_W + GAP;
-        // The AM/PM word sits under the minutes, in the spare space below the digits,
-        // so the digits keep their full size. Reserve that height only when it's shown.
-        float labelH = amPm != 0 ? LABEL_GAP + LABEL_SIZE : 0f;
         // Digit size stays the same whether or not the first digit is blank, so it never jumps.
-        float dw = Math.min(w * 0.96f / fullW, h * 0.92f / (DIGIT_H + labelH));
+        float dw = Math.min(w * 0.96f / fullW, h * 0.92f / DIGIT_H);
         float dh = dw * DIGIT_H;
-        // Keep the digits centred when there's room for the word underneath; otherwise centre both.
         float y = (h - dh) / 2f;
-        if (y + dh + labelH * dw > h * 0.97f) y = (h - dh - labelH * dw) / 2f;
 
         // 12-hour times like " 4:55" have a blank first digit: centre only what's visible.
         boolean firstBlank = digits[0] == -1;
@@ -143,11 +145,13 @@ public class ClockView extends View {
         }
 
         if (amPm != 0) {
-            // "AM" / "PM" under the minutes, right edge lined up with the last digit
+            // "AM" / "PM" centred on the position chosen in settings (% of the screen)
             textPaint.setColor(segPaint.getColor());
-            textPaint.setTextSize(dw * LABEL_SIZE);
-            float baseline = y + dh + dw * LABEL_GAP - textPaint.ascent();
-            canvas.drawText(amPm == 2 ? "PM" : "AM", x, baseline, textPaint);
+            textPaint.setTextSize(h * lblSize / 100f / 0.72f);   // cap height ≈ 0.72 × text size
+            float cx = w * lblX / 100f;
+            float cy = h * lblY / 100f;
+            float baseline = cy - (textPaint.ascent() + textPaint.descent()) / 2f;
+            canvas.drawText(amPm == 2 ? "PM" : "AM", cx, baseline, textPaint);
         }
     }
 

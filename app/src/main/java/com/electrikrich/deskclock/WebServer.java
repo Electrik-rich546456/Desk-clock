@@ -205,6 +205,9 @@ public final class WebServer {
         j.put(Prefs.BG_COL, hex(p.bgCol));
         j.put(Prefs.H24, p.h24);
         j.put(Prefs.AMPM, p.ampm);
+        j.put(Prefs.LBL_X, p.lblX);
+        j.put(Prefs.LBL_Y, p.lblY);
+        j.put(Prefs.LBL_SIZE, p.lblSize);
         j.put(Prefs.GLOW, p.glow);
         j.put(Prefs.GLOW_AM_COL, hex(p.glowAmCol));
         j.put(Prefs.GLOW_PM_COL, hex(p.glowPmCol));
@@ -249,6 +252,9 @@ public final class WebServer {
         if (j.has(Prefs.BG_COL)) e.putInt(Prefs.BG_COL, colour(j.optString(Prefs.BG_COL), 0xFF000000));
         if (j.has(Prefs.GLOW_AM_COL)) e.putInt(Prefs.GLOW_AM_COL, colour(j.optString(Prefs.GLOW_AM_COL), 0xFFFFD24A));
         if (j.has(Prefs.GLOW_PM_COL)) e.putInt(Prefs.GLOW_PM_COL, colour(j.optString(Prefs.GLOW_PM_COL), 0xFFFF7A1A));
+        if (j.has(Prefs.LBL_X)) e.putInt(Prefs.LBL_X, Prefs.clamp(j.optInt(Prefs.LBL_X), 0, 100));
+        if (j.has(Prefs.LBL_Y)) e.putInt(Prefs.LBL_Y, Prefs.clamp(j.optInt(Prefs.LBL_Y), 0, 100));
+        if (j.has(Prefs.LBL_SIZE)) e.putInt(Prefs.LBL_SIZE, Prefs.clamp(j.optInt(Prefs.LBL_SIZE), 3, 40));
         if (j.has(Prefs.GLOW_STR)) e.putInt(Prefs.GLOW_STR, Prefs.clamp(j.optInt(Prefs.GLOW_STR), 1, 100));
         String[] bools = {Prefs.H24, Prefs.AMPM, Prefs.BLINK, Prefs.FLIP, Prefs.SHIFT, Prefs.AUTO_ON,
                 Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW};

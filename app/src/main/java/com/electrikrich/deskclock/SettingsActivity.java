@@ -71,7 +71,10 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         colourPicker("Digit colour", Prefs.DIGIT_COL, p.digitCol);
         colourPicker("Background colour", Prefs.BG_COL, p.bgCol);
         checkbox("24-hour clock", Prefs.H24, p.h24);
-        checkbox("Show AM / PM under the minutes (12-hour only)", Prefs.AMPM, p.ampm);
+        checkbox("Show AM / PM (12-hour only)", Prefs.AMPM, p.ampm);
+        percentSlider("AM / PM position across (0 = left edge, 100 = right edge)", Prefs.LBL_X, Math.max(1, p.lblX));
+        percentSlider("AM / PM position down (0 = top, 100 = bottom)", Prefs.LBL_Y, Math.max(1, p.lblY));
+        percentSlider("AM / PM size (% of screen height)", Prefs.LBL_SIZE, p.lblSize);
         checkbox("AM/PM glow in the background (PM = top-right, AM = bottom-left). Works in 24-hour mode too.", Prefs.GLOW, p.glow);
         colourPicker("AM glow colour", Prefs.GLOW_AM_COL, p.glowAmCol);
         colourPicker("PM glow colour", Prefs.GLOW_PM_COL, p.glowPmCol);

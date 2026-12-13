@@ -24,7 +24,10 @@ public final class Prefs {
     public static final String BRIGHT_LUX = "brightLux";  // sensor reading that means "bright room"
     public static final String MANUAL_BRI = "manualBri";  // % backlight when automatic is off
     public static final String POWER_SAVE = "powerSave";
-    public static final String GLOW = "glow";             // AM/PM shown as a coloured glow in the background
+    public static final String LBL_X = "lblX";            // AM/PM label centre, % across the screen
+    public static final String LBL_Y = "lblY";            // AM/PM label centre, % down the screen
+    public static final String LBL_SIZE = "lblSize";      // AM/PM label height, % of screen height
+    public static final String GLOW = "glow";            // AM/PM shown as a coloured glow in the background
     public static final String GLOW_AM_COL = "glowAmCol"; // AM glow, bottom-left
     public static final String GLOW_PM_COL = "glowPmCol"; // PM glow, top-right
     public static final String GLOW_STR = "glowStr";      // glow strength %
@@ -46,6 +49,7 @@ public final class Prefs {
     public final float darkLux, brightLux;
     public final boolean webOn, chgOn, glow;
     public final int glowAmCol, glowPmCol, glowStr;
+    public final int lblX, lblY, lblSize;
     public final String webPass;
     public final int chgStop, chgStart;
 
@@ -67,6 +71,9 @@ public final class Prefs {
         if (b < d + 1f) b = d + 1f;
         darkLux = d;
         brightLux = b;
+        lblX = clamp(p.getInt(LBL_X, 88), 0, 100);       // default: under the minutes
+        lblY = clamp(p.getInt(LBL_Y, 88), 0, 100);
+        lblSize = clamp(p.getInt(LBL_SIZE, 12), 3, 40);
         glow = p.getBoolean(GLOW, false);
         glowAmCol = p.getInt(GLOW_AM_COL, 0xFFFFD24A);   // sunrise yellow
         glowPmCol = p.getInt(GLOW_PM_COL, 0xFFFF7A1A);   // evening orange

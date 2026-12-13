@@ -28,18 +28,19 @@ input:disabled{opacity:.4}
 button{font:inherit;background:var(--acc);color:#06121f;border:0;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
 button.g{background:#252a34;color:var(--tx)}
 .btns{display:flex;gap:10px;flex-wrap:wrap;padding:10px 0}
-.pv{margin:10px 0 6px;aspect-ratio:16/7;border-radius:8px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font:300 clamp(48px,18vw,110px) ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
+.pv{position:relative;overflow:hidden;touch-action:none;cursor:crosshair;margin:10px 0 6px;aspect-ratio:5/3;border-radius:8px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font:300 clamp(48px,18vw,110px) ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;padding:10px 0;font-variant-numeric:tabular-nums}
 .kv b{font-weight:400;color:var(--mut)}
 pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin:0 0 10px}
+#pvLbl{position:absolute;transform:translate(-50%,-50%);font:700 16px system-ui,sans-serif;pointer-events:none;white-space:nowrap}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#e9ebf0;color:#111;padding:8px 16px;border-radius:20px;opacity:0;transition:.2s;pointer-events:none;max-width:90%}
 #toast.on{opacity:1}
 </style></head><body><main>
 <header><h1>Desk Clock</h1><span id="ver"></span></header>
 
 <section><h2>Preview</h2>
-<div class="pv" id="pv">12:34</div>
-<small style="color:var(--mut)">Changes show on the clock straight away.</small>
+<div class="pv" id="pv"><span id="pvT">12:34</span><span id="pvLbl">PM</span></div>
+<small style="color:var(--mut)">Changes show on the clock straight away. Tap or drag in the box to place AM / PM.</small>
 <div style="height:8px"></div></section>
 
 <section><h2>Colours</h2>
@@ -58,7 +59,10 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 
 <section><h2>Display</h2>
 <div class="r"><label for="h24">24-hour time</label><input type="checkbox" id="h24"></div>
-<div class="r"><label for="ampm">Show AM / PM<small>12-hour only. Shown under the minutes</small></label><input type="checkbox" id="ampm"></div>
+<div class="r"><label for="ampm">Show AM / PM<small>12-hour only. Drag it in the preview, or use the sliders</small></label><input type="checkbox" id="ampm"></div>
+<div class="r"><label for="lblX">AM / PM across<small>0 = left edge, 100 = right edge</small></label><span class="v" id="lblXV"></span><input type="range" id="lblX" min="0" max="100"></div>
+<div class="r"><label for="lblY">AM / PM up / down<small>0 = top, 100 = bottom</small></label><span class="v" id="lblYV"></span><input type="range" id="lblY" min="0" max="100"></div>
+<div class="r"><label for="lblSize">AM / PM size<small>% of the screen height</small></label><span class="v" id="lblSizeV"></span><input type="range" id="lblSize" min="3" max="40"></div>
 <div class="r"><label for="glow">AM / PM glow<small>A soft glow in the background: PM from the top-right, AM from the bottom-left. Works in 24-hour mode too</small></label><input type="checkbox" id="glow"></div>
 <div class="r"><label for="glowAmCol">AM glow colour</label><input type="color" id="glowAmCol"></div>
 <div class="r"><label for="glowPmCol">PM glow colour</label><input type="color" id="glowPmCol"></div>
@@ -95,7 +99,7 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","flip","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr"];
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","flip","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -133,7 +137,13 @@ function labels(){
   } else pv.style.background=bg;
   ["glowAmCol","glowPmCol","glowStr"].forEach(function(k){$(k).disabled=!$("glow").checked});
   if(!$("h24").checked){h=h%12||12;}else{h=("0"+h).slice(-2);}
-  pv.textContent=h+":"+m;
+  $("pvT").textContent=h+":"+m;
+  $("lblXV").textContent=$("lblX").value+"%";$("lblYV").textContent=$("lblY").value+"%";$("lblSizeV").textContent=$("lblSize").value+"%";
+  var L=$("pvLbl"),on=$("ampm").checked&&!$("h24").checked;
+  L.style.display=on?"block":"none";L.textContent=pm?"PM":"AM";L.style.color=$("digitCol").value;
+  L.style.left=$("lblX").value+"%";L.style.top=$("lblY").value+"%";
+  L.style.fontSize=(pv.clientHeight*parseInt($("lblSize").value,10)/100/0.72)+"px";
+  ["lblX","lblY","lblSize"].forEach(function(k){$(k).disabled=!on});
   ["autoMin","autoMax"].forEach(function(k){$(k).disabled=!$("autoOn").checked});
   ["chgStop","chgStart"].forEach(function(k){$(k).disabled=!$("chgOn").checked||!S.chgSupported});
 }
@@ -151,6 +161,14 @@ function power(){var b=$("pwrBtn");b.disabled=true;b.textContent="Working... (al
 function savePass(){var p=$("newPass").value,c=$("clearPass").checked;
   if(!p&&!c){toast("Type a new password first");return}
   api("/api/save",{newPass:p,clearPass:c}).then(function(){toast(c?"Password removed":"Password saved - the browser will ask for it");$("newPass").value="";$("clearPass").checked=false;setTimeout(function(){location.reload()},1200)})}
+(function(){var pv=$("pv"),down=false;
+  function place(ev){var r=pv.getBoundingClientRect();
+    $("lblX").value=Math.round(Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width))*100);
+    $("lblY").value=Math.round(Math.max(0,Math.min(1,(ev.clientY-r.top)/r.height))*100);changed()}
+  pv.addEventListener("pointerdown",function(ev){if(!$("ampm").checked||$("h24").checked){toast("Turn on Show AM / PM (12-hour) first");return}down=true;pv.setPointerCapture(ev.pointerId);place(ev)});
+  pv.addEventListener("pointermove",function(ev){if(down)place(ev)});
+  pv.addEventListener("pointerup",function(){down=false});
+  window.addEventListener("resize",labels);})();
 ids.forEach(function(k){var e=$(k);e.addEventListener(e.type==="range"?"input":"change",changed)});
 api("/api/state").then(function(s){fill(s,true)});
 setInterval(function(){if(!busy)api("/api/state").then(function(s){fill(s,false)}).catch(function(){})},3000);
