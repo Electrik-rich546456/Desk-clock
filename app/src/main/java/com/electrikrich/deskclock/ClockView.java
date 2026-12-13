@@ -5,6 +5,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.view.View;
 
 /**
@@ -33,6 +35,10 @@ public class ClockView extends View {
     private int amPm = 0;                     // 0 = none, 1 = AM, 2 = PM
     private int bgColour = Color.BLACK;
 
+    private final Paint glowPaint = new Paint(Paint.DITHER_FLAG);
+    private boolean glowOn = false, isPm = false;
+    private int glowAm, glowPm, glowStr = 35, glowShaderKey = -1;
+
     public ClockView(Context c) {
         super(c);
         segPaint.setStyle(Paint.Style.FILL);
@@ -45,19 +51,56 @@ public class ClockView extends View {
         invalidate();
     }
 
-    public void setTime(int[] d, boolean colon, int ampm) {
-        boolean changed = colon != colonOn || ampm != amPm;
+    /** AM/PM glow: PM = top-right corner, AM = bottom-left. strength 1..100 %. */
+    public void setGlow(boolean on, int amColour, int pmColour, int strength) {
+        if (on != glowOn || amColour != glowAm || pmColour != glowPm || strength != glowStr) {
+            glowOn = on;
+            glowAm = amColour;
+            glowPm = pmColour;
+            glowStr = strength;
+            glowShaderKey = -1;
+            invalidate();
+        }
+    }
+
+    /**
+     * @param ampm dot: 0 = none, 1 = AM, 2 = PM (12-hour dot)
+     * @param pm   true after midday (drives the background glow, works in 24-hour mode too)
+     */
+    public void setTime(int[] d, boolean colon, int ampm, boolean pm) {
+        boolean changed = colon != colonOn || ampm != amPm || pm != isPm;
         for (int i = 0; i < 4; i++) {
             if (digits[i] != d[i]) { digits[i] = d[i]; changed = true; }
         }
         colonOn = colon;
         amPm = ampm;
+        isPm = pm;
         if (changed) invalidate();
+    }
+
+    private void drawGlow(Canvas canvas, float w, float h) {
+        // Rebuild the gradient only when the size, colour or AM/PM changes.
+        int key = (int) w * 31 + (int) h * 17 + (isPm ? 1 : 0);
+        if (glowShaderKey != key) {
+            int base = isPm ? glowPm : glowAm;
+            int alpha = Math.round(255 * glowStr / 100f);
+            int inner = (base & 0x00FFFFFF) | (alpha << 24);
+            int mid = (base & 0x00FFFFFF) | ((alpha / 4) << 24);
+            float cx = isPm ? w : 0f;   // PM: top-right, AM: bottom-left
+            float cy = isPm ? 0f : h;
+            float radius = Math.max(w, h) * 0.75f;
+            glowPaint.setShader(new RadialGradient(cx, cy, radius,
+                    new int[]{inner, mid, inner & 0x00FFFFFF},
+                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            glowShaderKey = key;
+        }
+        canvas.drawRect(0, 0, w, h, glowPaint);
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         canvas.drawColor(bgColour);
+        if (glowOn) drawGlow(canvas, getWidth(), getHeight());
 
         float w = getWidth(), h = getHeight();
 

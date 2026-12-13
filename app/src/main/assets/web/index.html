@@ -59,6 +59,10 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <section><h2>Display</h2>
 <div class="r"><label for="h24">24-hour time</label><input type="checkbox" id="h24"></div>
 <div class="r"><label for="ampm">AM / PM dot<small>12-hour only: top = AM, bottom = PM</small></label><input type="checkbox" id="ampm"></div>
+<div class="r"><label for="glow">AM / PM glow<small>A soft glow in the background: PM from the top-right, AM from the bottom-left. Works in 24-hour mode too</small></label><input type="checkbox" id="glow"></div>
+<div class="r"><label for="glowAmCol">AM glow colour</label><input type="color" id="glowAmCol"></div>
+<div class="r"><label for="glowPmCol">PM glow colour</label><input type="color" id="glowPmCol"></div>
+<div class="r"><label for="glowStr">Glow strength</label><span class="v" id="glowStrV"></span><input type="range" id="glowStr" min="1" max="100"></div>
 <div class="r"><label for="blink">Blinking colon</label><input type="checkbox" id="blink"></div>
 <div class="r"><label for="flip">Upside down</label><input type="checkbox" id="flip"></div>
 <div class="r"><label for="shift">Move digits slightly each minute<small>Stops screen burn-in</small></label><input type="checkbox" id="shift"></div></section>
@@ -91,7 +95,7 @@ pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;col
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","flip","shift","chgOn","chgStop","chgStart","powerSave"];
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","flip","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -117,8 +121,17 @@ function labels(){
   $("manualBriV").textContent=$("manualBri").value+"%";
   $("chgStopV").textContent=$("chgStop").value+"%";
   $("chgStartV").textContent=$("chgStart").value+"%";
-  var pv=$("pv");pv.style.color=$("digitCol").value;pv.style.background=$("bgCol").value;
-  var d=new Date(),h=d.getHours(),m=("0"+d.getMinutes()).slice(-2);
+  $("glowStrV").textContent=$("glowStr").value+"%";
+  var d=new Date(),h=d.getHours(),m=("0"+d.getMinutes()).slice(-2),pm=h>=12;
+  var pv=$("pv");pv.style.color=$("digitCol").value;
+  var bg=$("bgCol").value;
+  if($("glow").checked){
+    var c=$("glowPmCol").value;if(!pm)c=$("glowAmCol").value;
+    var a=parseInt($("glowStr").value,10)/100,rgb=parseInt(c.slice(1),16);
+    var col=function(x){return "rgba("+(rgb>>16)+","+((rgb>>8)&255)+","+(rgb&255)+","+x.toFixed(3)+")"};
+    pv.style.background="radial-gradient(circle at "+(pm?"100% 0%":"0% 100%")+", "+col(a)+" 0%, "+col(a/4)+" 34%, "+col(0)+" 75%), "+bg;
+  } else pv.style.background=bg;
+  ["glowAmCol","glowPmCol","glowStr"].forEach(function(k){$(k).disabled=!$("glow").checked});
   if(!$("h24").checked){h=h%12||12;}else{h=("0"+h).slice(-2);}
   pv.textContent=h+":"+m;
   ["autoMin","autoMax"].forEach(function(k){$(k).disabled=!$("autoOn").checked});

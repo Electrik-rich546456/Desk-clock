@@ -24,6 +24,10 @@ public final class Prefs {
     public static final String BRIGHT_LUX = "brightLux";  // sensor reading that means "bright room"
     public static final String MANUAL_BRI = "manualBri";  // % backlight when automatic is off
     public static final String POWER_SAVE = "powerSave";
+    public static final String GLOW = "glow";             // AM/PM shown as a coloured glow in the background
+    public static final String GLOW_AM_COL = "glowAmCol"; // AM glow, bottom-left
+    public static final String GLOW_PM_COL = "glowPmCol"; // PM glow, top-right
+    public static final String GLOW_STR = "glowStr";      // glow strength %
     public static final String WEB_ON = "webOn";          // web settings page on port 8080
     public static final String WEB_PASS = "webPass";      // optional page password ("" = none)
     public static final String CHG_ON = "chgOn";          // charge limit on/off
@@ -40,7 +44,8 @@ public final class Prefs {
     public final boolean h24, ampm, blink, flip, shift, autoOn, powerSave;
     public final int autoMin, autoMax, manualBri;
     public final float darkLux, brightLux;
-    public final boolean webOn, chgOn;
+    public final boolean webOn, chgOn, glow;
+    public final int glowAmCol, glowPmCol, glowStr;
     public final String webPass;
     public final int chgStop, chgStart;
 
@@ -62,6 +67,10 @@ public final class Prefs {
         if (b < d + 1f) b = d + 1f;
         darkLux = d;
         brightLux = b;
+        glow = p.getBoolean(GLOW, false);
+        glowAmCol = p.getInt(GLOW_AM_COL, 0xFFFFD24A);   // sunrise yellow
+        glowPmCol = p.getInt(GLOW_PM_COL, 0xFFFF7A1A);   // evening orange
+        glowStr = clamp(p.getInt(GLOW_STR, 35), 1, 100);
         webOn = p.getBoolean(WEB_ON, true);
         webPass = p.getString(WEB_PASS, DEFAULT_WEB_PASS);
         chgOn = p.getBoolean(CHG_ON, false);

@@ -132,6 +132,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
     private void applyPrefs() {
         prefs = Prefs.load(this);
         clock.setColours(prefs.digitCol, prefs.bgCol);
+        clock.setGlow(prefs.glow, prefs.glowAmCol, prefs.glowPmCol, prefs.glowStr);
         setRequestedOrientation(prefs.flip
                 ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
                 : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
@@ -172,7 +173,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
         d[2] = m / 10;
         d[3] = m % 10;
         boolean colon = !prefs.blink || now.get(Calendar.SECOND) % 2 == 0;
-        clock.setTime(d, colon, ampm);
+        clock.setTime(d, colon, ampm, h >= 12);
 
         // Nudge the digits a few pixels each minute to spread AMOLED wear.
         if (prefs.shift && m != lastShiftMinute) {

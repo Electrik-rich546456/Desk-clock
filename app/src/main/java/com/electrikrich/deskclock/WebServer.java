@@ -205,6 +205,10 @@ public final class WebServer {
         j.put(Prefs.BG_COL, hex(p.bgCol));
         j.put(Prefs.H24, p.h24);
         j.put(Prefs.AMPM, p.ampm);
+        j.put(Prefs.GLOW, p.glow);
+        j.put(Prefs.GLOW_AM_COL, hex(p.glowAmCol));
+        j.put(Prefs.GLOW_PM_COL, hex(p.glowPmCol));
+        j.put(Prefs.GLOW_STR, p.glowStr);
         j.put(Prefs.BLINK, p.blink);
         j.put(Prefs.FLIP, p.flip);
         j.put(Prefs.SHIFT, p.shift);
@@ -243,8 +247,11 @@ public final class WebServer {
         SharedPreferences.Editor e = Prefs.sp(app).edit();
         if (j.has(Prefs.DIGIT_COL)) e.putInt(Prefs.DIGIT_COL, colour(j.optString(Prefs.DIGIT_COL), 0xFFFFFFFF));
         if (j.has(Prefs.BG_COL)) e.putInt(Prefs.BG_COL, colour(j.optString(Prefs.BG_COL), 0xFF000000));
+        if (j.has(Prefs.GLOW_AM_COL)) e.putInt(Prefs.GLOW_AM_COL, colour(j.optString(Prefs.GLOW_AM_COL), 0xFFFFD24A));
+        if (j.has(Prefs.GLOW_PM_COL)) e.putInt(Prefs.GLOW_PM_COL, colour(j.optString(Prefs.GLOW_PM_COL), 0xFFFF7A1A));
+        if (j.has(Prefs.GLOW_STR)) e.putInt(Prefs.GLOW_STR, Prefs.clamp(j.optInt(Prefs.GLOW_STR), 1, 100));
         String[] bools = {Prefs.H24, Prefs.AMPM, Prefs.BLINK, Prefs.FLIP, Prefs.SHIFT, Prefs.AUTO_ON,
-                Prefs.POWER_SAVE, Prefs.CHG_ON};
+                Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW};
         for (String k : bools) if (j.has(k)) e.putBoolean(k, j.optBoolean(k));
         if (j.has(Prefs.AUTO_MIN)) e.putInt(Prefs.AUTO_MIN, Prefs.clamp(j.optInt(Prefs.AUTO_MIN), 1, 100));
         if (j.has(Prefs.AUTO_MAX)) e.putInt(Prefs.AUTO_MAX, Prefs.clamp(j.optInt(Prefs.AUTO_MAX), 1, 100));
