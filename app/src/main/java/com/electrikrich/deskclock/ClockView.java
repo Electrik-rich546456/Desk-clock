@@ -164,6 +164,48 @@ public class ClockView extends View {
         pulseLevel = follow(pulseLevel, Math.min(1f, pl), rise, fall);
     }
 
+    // AM/PM glow
+    private boolean glowOn = false;
+    private int glowAm, glowPm, glowStr = 35, glowShaderKey = -1;
+
+    public ClockView(Context c) {
+        super(c);
+        segPaint.setStyle(Paint.Style.FILL);
+        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        textPaint.setTextAlign(Paint.Align.CENTER);
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    public void setColours(int digit, int background) {
+        if (digit != digitColour || background != bgColour) {
+            digitColour = digit;
+            bgColour = background;
+            invalidate();
+        }
+    }
+
+    public void setLabel(int xPct, int yPct, int sizePct) {
+        if (xPct != lblX || yPct != lblY || sizePct != lblSize) {
+            lblX = xPct;
+            lblY = yPct;
+            lblSize = sizePct;
+            invalidate();
+        }
+    }
+
+    /** AM/PM glow: PM = top-right corner, AM = bottom-left. strength 1..100 %. */
+    public void setGlow(boolean on, int amColour, int pmColour, int strength) {
+        if (on != glowOn || amColour != glowAm || pmColour != glowPm || strength != glowStr) {
+            glowOn = on;
+            glowAm = amColour;
+            glowPm = pmColour;
+            glowStr = strength;
+            glowShaderKey = -1;
+            invalidate();
+        }
+    }
+
     public void setEffects(boolean fade, boolean secBar, int secBarHeightPct, boolean ambient, int ambientStrength) {
         fadeOn = fade;
         secBarOn = secBar;
