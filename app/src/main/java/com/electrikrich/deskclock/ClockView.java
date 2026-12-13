@@ -61,17 +61,19 @@ public class ClockView extends View {
     // AM/PM label
     private int lblX = 88, lblY = 88, lblSize = 12;
 
-    // Music (projectM-style levels + audio-reactive-led-strip-style smoothing):
-    // each digit's lift / wobble / swell follows the music continuously - fast up, slower down.
+    // Music: the analysis (projectM / LED strip / mix) decides WHEN a hit happens and HOW HARD;
+    // each hit kicks the digits, which are little springs that bounce back. Swell and glow are smooth.
     private boolean musicOn = false;
     private int moveStr = 50, pulseStr = 40, musicStyle = 0;
     private final float[] offX = new float[4], offY = new float[4], rot = new float[4];
+    private final float[] velX = new float[4], velY = new float[4], velR = new float[4];
+    private final java.util.Random rnd = new java.util.Random();
+    private float prevHit = 0f, hitAvg = 0.1f;
+    private long lastKick = 0;
     private float swell = 1f, pulseLevel = 0f;
     private long lastFrame = 0;
     private float lastDw = 100f;
     private final Paint pulsePaint = new Paint();
-    private static final float[] DIR_X = {-0.7f, -0.25f, 0.25f, 0.7f};   // "wobble": each digit its own way
-    private static final float[] DIR_Y = {0.6f, -0.8f, 0.8f, -0.6f};
     private final Runnable musicFrame = new Runnable() {
         @Override public void run() {
             if (!musicOn) return;
@@ -81,7 +83,7 @@ public class ClockView extends View {
         }
     };
 
-    /** @param style 0 = bounce together, 1 = wobble (each digit follows its own part of the sound) */
+    /** @param style 0 = bounce together, 1 = knock about (each digit knocked a random way) */
     public void setMusic(boolean on, int strength, int pulse, int style) {
         moveStr = strength;
         pulseStr = pulse;
@@ -91,7 +93,7 @@ public class ClockView extends View {
         removeCallbacks(musicFrame);
         if (on) post(musicFrame);
         else {
-            for (int i = 0; i < 4; i++) offX[i] = offY[i] = rot[i] = 0f;
+            for (int i = 0; i < 4; i++) offX[i] = offY[i] = rot[i] = velX[i] = velY[i] = velR[i] = 0f;
             swell = 1f;
             pulseLevel = 0f;
             invalidate();
@@ -112,7 +114,8 @@ public class ClockView extends View {
 
     private boolean moving() {
         for (int i = 0; i < 4; i++) {
-            if (Math.abs(offX[i]) > 0.3f || Math.abs(offY[i]) > 0.3f || Math.abs(rot[i]) > 0.05f) return true;
+            if (Math.abs(offX[i]) > 0.3f || Math.abs(offY[i]) > 0.3f || Math.abs(rot[i]) > 0.05f
+                    || Math.abs(velX[i]) > 2f || Math.abs(velY[i]) > 2f) return true;
         }
         return Math.abs(swell - 1f) > 0.002f || pulseLevel > 0.01f;
     }
@@ -124,33 +127,49 @@ public class ClockView extends View {
 
     private void stepMusic() {
         long now = SystemClock.uptimeMillis();
-        float dt = lastFrame == 0 ? 0.033f : Math.min(0.1f, (now - lastFrame) / 1000f);
+        float dt = lastFrame == 0 ? 0.033f : Math.min(0.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
-        // per-frame rates scaled to the real frame time (tuned at 30 fps)
         float rise = 1f - (float) Math.pow(1f - 0.75f, dt * 30f);
         float fall = 1f - (float) Math.pow(1f - 0.18f, dt * 30f);
         float s = moveStr / 50f;
-        float bassK = AudioReactor.hitBass, midK = AudioReactor.hitMid, trebK = AudioReactor.hitTreb;
 
-        if (musicStyle == 0) {
-            // bounce together: lift with each bass hit, sink back between them
-            float lift = -lastDw * 0.28f * s * bassK;
-            for (int i = 0; i < 4; i++) {
-                offY[i] = follow(offY[i], lift, rise, fall);
-                offX[i] = follow(offX[i], 0f, rise, fall);
-                rot[i] = follow(rot[i], 0f, rise, fall);
-            }
-        } else {
-            // wobble: outer digits follow the bass, inner ones the mids and treble, each its own way
-            float[] k = {bassK, midK, trebK, bassK};
-            for (int i = 0; i < 4; i++) {
-                float a = lastDw * 0.22f * s * k[i];
-                offX[i] = follow(offX[i], DIR_X[i] * a, rise, fall);
-                offY[i] = follow(offY[i], DIR_Y[i] * a, rise, fall);
-                rot[i] = follow(rot[i], (i % 2 == 0 ? 1 : -1) * 6f * s * k[i], rise, fall);
+        // A hit: the bass level jumps up clearly above its recent average (works for all three
+        // analysis methods, whose levels have different sizes).
+        float hit = AudioReactor.hitBass;
+        hitAvg += (hit - hitAvg) * Math.min(1f, dt * 2f);                   // ~0.5 s average
+        boolean kick = AudioReactor.music && hit > 0.25f && hit > prevHit * 1.3f
+                && hit > hitAvg * 1.5f && now - lastKick > 110;
+        prevHit = hit;
+        if (kick) {
+            lastKick = now;
+            float k = moveStr / 50f * (0.6f + 0.6f * Math.min(1.5f, hit)) * lastDw;
+            if (musicStyle == 0) {
+                // bounce together: every digit drops down and springs back up
+                for (int i = 0; i < 4; i++) {
+                    velY[i] += k * (3.2f + 0.3f * rnd.nextFloat());
+                    velR[i] += (rnd.nextFloat() - 0.5f) * moveStr * 0.3f;
+                }
+            } else {
+                // knock about: each digit jolts in its own random direction with a twist
+                for (int i = 0; i < 4; i++) {
+                    double ang = rnd.nextDouble() * Math.PI * 2;
+                    velX[i] += (float) Math.cos(ang) * k * (2.5f + rnd.nextFloat() * 3f);
+                    velY[i] += (float) Math.sin(ang) * k * (2.5f + rnd.nextFloat() * 3f);
+                    velR[i] += (rnd.nextFloat() - 0.5f) * moveStr * 2.4f;
+                }
             }
         }
-        // whole clock swells a little with the smoothed bass (projectM's bass_att)
+        // springs pull every digit back home
+        final float spring = 170f, damp = 9f;
+        for (int i = 0; i < 4; i++) {
+            velX[i] += (-spring * offX[i] - damp * velX[i]) * dt;
+            velY[i] += (-spring * offY[i] - damp * velY[i]) * dt;
+            velR[i] += (-spring * rot[i] - damp * velR[i]) * dt;
+            offX[i] += velX[i] * dt;
+            offY[i] += velY[i] * dt;
+            rot[i] += velR[i] * dt;
+        }
+        // whole clock swells a little with the smoothed bass
         float sw = 1f + 0.05f * s * Math.min(1.2f, AudioReactor.smBass);
         swell = follow(swell, sw, rise * 0.6f, fall * 0.6f);
         // background glows with the smoothed mids and treble
