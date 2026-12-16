@@ -37,6 +37,70 @@ public final class Status {
         return s;
     }
 
+    private static final String BATT_DIR = "/sys/class/power_supply/battery/";
+    /** Files that hold the fuel gauge's resting (open-circuit) voltage on various kernels. */
+    private static final String[] OCV_FILES = {"batt_vfocv", "fg_vfocv", "voltage_ocv", "voltage_avg"};
+
+    /** Live cell voltage in mV from the driver (voltage_now), or the Android figure if that can't be read. */
+    public int cellMv() {
+        int v = readMv(BATT_DIR + "voltage_now");
+        return v > 0 ? v : voltageMv;
+    }
+
+    /** Fuel gauge's resting (open-circuit) voltage in mV, or -1 if this kernel doesn't expose it. */
+    public static int restingMv() {
+        for (String f : OCV_FILES) {
+            int v = readMv(BATT_DIR + f);
+            if (v > 0) return v;
+        }
+        return -1;
+    }
+
+    /** Reads a sysfs voltage that may be in µV or mV; returns mV, or -1. */
+    private static int readMv(String path) {
+        String v = readLine(path);
+        if (v == null) return -1;
+        try {
+            long n = Long.parseLong(v.trim());
+            if (n > 100000) n /= 1000;      // microvolts
+            return (n > 1000 && n < 6000) ? (int) n : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    public boolean charging() {
+        return status == BatteryManager.BATTERY_STATUS_CHARGING;
+    }
+
+    /** True while the clock's charge limit is holding charging off (and the phone is plugged in). */
+    public static boolean held(Context c) {
+        return Prefs.sp(c).getBoolean(Prefs.CHG_PAUSED, false);
+    }
+
+    /** Plain-English state, aware of the charge limit. */
+    public String stateText(Context c) {
+        if (plugged == 0) return "On battery";
+        if (held(c)) return "Held by charge limit (running from the battery)";
+        if (status == BatteryManager.BATTERY_STATUS_FULL) return "Full";
+        if (charging()) return "Charging";
+        return "Plugged in, not charging";
+    }
+
+    /** Health, explaining the "overheat" that the charge limit uses as its off switch. */
+    public String healthText(Context c) {
+        switch (health) {
+            case BatteryManager.BATTERY_HEALTH_GOOD: return "Good";
+            case BatteryManager.BATTERY_HEALTH_OVERHEAT:
+                return held(c) ? "Good (shows \"overheat\" while the charge limit holds)" : "Overheat";
+            case BatteryManager.BATTERY_HEALTH_DEAD: return "Dead";
+            case BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE: return "Over voltage";
+            case BatteryManager.BATTERY_HEALTH_COLD: return "Cold";
+            case BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE: return "Failure (battery not detected?)";
+            default: return "Unknown";
+        }
+    }
+
     public int percent() {
         return (level < 0 || scale <= 0) ? -1 : Math.round(level * 100f / scale);
     }

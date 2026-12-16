@@ -58,6 +58,10 @@ public final class Prefs {
     public static final String CHG_STOP = "chgStop";      // stop charging at this %
     public static final String CHG_START = "chgStart";    // start charging again at this %
     public static final String CHG_PAUSED = "chgPaused";  // internal: limit is holding charging off
+    public static final String BATT_ON = "battOn";        // battery gauge on the clock screen
+    public static final String BATT_POS = "battPos";      // its corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right
+    public static final String BATT_SIZE = "battSize";    // its height, % of screen height
+    public static final String[] BATT_POS_NAMES = {"Top left", "Top right", "Bottom left", "Bottom right"};
 
     public static final int WEB_PORT = 8080;
     public static final String WEB_USER = "admin";
@@ -77,6 +81,8 @@ public final class Prefs {
     public final int lblX, lblY, lblSize;
     public final String webPass;
     public final int chgStop, chgStart;
+    public final boolean battOn;
+    public final int battPos, battSize;
 
     private Prefs(Context c, SharedPreferences p) {
         digitCol = p.getInt(DIGIT_COL, 0xFFFFFFFF);
@@ -128,6 +134,9 @@ public final class Prefs {
         if (start > stop - 5) start = stop - 5;
         chgStop = stop;
         chgStart = start;
+        battOn = p.getBoolean(BATT_ON, true);
+        battPos = clamp(p.getInt(BATT_POS, 0), 0, 3);
+        battSize = clamp(p.getInt(BATT_SIZE, 6), 3, 15);
     }
 
     public static int clamp(int v, int lo, int hi) {

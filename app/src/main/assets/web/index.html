@@ -99,7 +99,10 @@ section.shut>*:not(h2){display:none}
 <div class="r"><label for="glowStr">Glow strength</label><span class="v" id="glowStrV"></span><input type="range" id="glowStr" min="1" max="100"></div>
 <div class="r"><label for="blink">Blinking colon</label><input type="checkbox" id="blink"></div>
 <div class="r"><label for="orient">Screen orientation<small>Auto turns the clock to match which way up the phone is standing</small></label><select id="orient"><option value="0">Auto</option><option value="1">Landscape</option><option value="2">Upside down</option><option value="3">Portrait (hours above minutes)</option></select></div>
-<div class="r"><label for="shift">Move digits slightly each minute<small>Stops screen burn-in</small></label><input type="checkbox" id="shift"></div></section>
+<div class="r"><label for="shift">Move digits slightly each minute<small>Stops screen burn-in</small></label><input type="checkbox" id="shift"></div>
+<div class="r"><label for="battOn">Battery gauge<small>Small battery with % in a corner. A bolt means charging, two bars mean the charge limit is holding</small></label><input type="checkbox" id="battOn"></div>
+<div class="r"><label for="battPos">Gauge corner</label><select id="battPos"><option value="0">Top left</option><option value="1">Top right</option><option value="2">Bottom left</option><option value="3">Bottom right</option></select></div>
+<div class="r"><label for="battSize">Gauge size<small>% of screen height</small></label><span class="v" id="battSizeV"></span><input type="range" id="battSize" min="3" max="15"></div></section>
 
 <section><h2>Charge limit</h2>
 <div class="r"><label for="chgOn">Limit charging<small id="chgHelp">Keeps the battery part-charged so it lasts longer on a charger all the time. Needs root.</small></label><input type="checkbox" id="chgOn"></div>
@@ -121,9 +124,13 @@ section.shut>*:not(h2){display:none}
 <div class="btns"><button class="g" onclick="upload()">Install uploaded APK</button></div>
 <pre id="updNote"></pre></section>
 
-<section><h2>Phone</h2>
+<section><h2>Battery &amp; phone</h2>
 <div class="kv">
 <b>Battery</b><span id="sBatt">-</span>
+<b>Cell voltage</b><span id="sCell">-</span>
+<b>Resting voltage</b><span id="sRest">-</span>
+<b>State</b><span id="sState">-</span>
+<b>Health</b><span id="sHealth">-</span>
 <b>Battery temp</b><span id="sBattT">-</span>
 <b>CPU temp</b><span id="sCpu">-</span>
 <b>Backlight</b><span id="sBl">-</span>
@@ -138,7 +145,7 @@ section.shut>*:not(h2){display:none}
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod"];
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","battOn","battPos","battSize"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -155,7 +162,11 @@ function fill(s,all){
   $("updNote").textContent=s.updateNote||"";
   $("ghToken").placeholder=s.hasToken?"token saved (paste to replace)":"github_pat_...";
   if(!es)meters(s);
-  $("sBatt").textContent=s.battPct+"%, "+(s.battMv/1000).toFixed(2)+" V, "+s.battStatus+" ("+s.plugged+")";
+  $("sBatt").textContent=s.battPct+"% ("+s.plugged+")";
+  $("sCell").textContent=s.cellMv>0?(s.cellMv/1000).toFixed(3)+" V":"-";
+  $("sRest").textContent=s.restMv>0?(s.restMv/1000).toFixed(3)+" V":"Not available on this kernel";
+  $("sState").textContent=s.battState||"-";
+  $("sHealth").textContent=s.battHealth||"-";
   $("sBattT").textContent=s.battTemp===null?"-":s.battTemp.toFixed(1)+" °C";
   $("sCpu").textContent=s.cpuTemp===null?"Not available":s.cpuTemp+" °C";
   $("sBl").textContent=s.backlight===null?"-":s.backlight+"%";
@@ -168,6 +179,8 @@ function labels(){
   $("chgStopV").textContent=$("chgStop").value+"%";
   $("chgStartV").textContent=$("chgStart").value+"%";
   $("glowStrV").textContent=$("glowStr").value+"%";
+  $("battSizeV").textContent=$("battSize").value+"%";
+  $("battPos").disabled=$("battSize").disabled=!$("battOn").checked;
   var d=new Date(),h=d.getHours(),m=("0"+d.getMinutes()).slice(-2),pm=h>=12;
   var pv=$("pv"),dc=$("digitCol").value;
   if($("todOn").checked){var st=[$("todNight").value,$("todMorn").value,$("todNoon").value,$("todEve").value,$("todNight").value];

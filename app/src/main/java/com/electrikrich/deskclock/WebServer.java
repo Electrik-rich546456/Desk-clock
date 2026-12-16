@@ -311,6 +311,9 @@ public final class WebServer {
         j.put(Prefs.CHG_STOP, p.chgStop);
         j.put(Prefs.CHG_START, p.chgStart);
         j.put("hasPass", p.webPass.length() > 0);
+        j.put(Prefs.BATT_ON, p.battOn);
+        j.put(Prefs.BATT_POS, p.battPos);
+        j.put(Prefs.BATT_SIZE, p.battSize);
 
         // live status
         j.put("lux", Live.lux < 0 ? JSONObject.NULL : Math.round(Live.lux));
@@ -323,6 +326,10 @@ public final class WebServer {
         j.put("battTemp", s.tempTenths <= -1000 ? JSONObject.NULL : s.tempTenths / 10.0);
         j.put("battStatus", s.statusText());
         j.put("plugged", s.pluggedText());
+        j.put("cellMv", s.cellMv());
+        j.put("restMv", Status.restingMv());
+        j.put("battState", s.stateText(app));
+        j.put("battHealth", s.healthText(app));
         j.put("chgSupported", ChargeLimiter.supported());
         j.put("chgNote", Live.chargeNote);
         j.put("powerReport", Live.powerReport);
@@ -344,6 +351,8 @@ public final class WebServer {
         if (j.has(Prefs.LBL_Y)) e.putInt(Prefs.LBL_Y, Prefs.clamp(j.optInt(Prefs.LBL_Y), 0, 100));
         if (j.has(Prefs.LBL_SIZE)) e.putInt(Prefs.LBL_SIZE, Prefs.clamp(j.optInt(Prefs.LBL_SIZE), 3, 40));
         if (j.has(Prefs.ORIENT)) e.putInt(Prefs.ORIENT, Prefs.clamp(j.optInt(Prefs.ORIENT), 0, 3));
+        if (j.has(Prefs.BATT_POS)) e.putInt(Prefs.BATT_POS, Prefs.clamp(j.optInt(Prefs.BATT_POS), 0, 3));
+        if (j.has(Prefs.BATT_SIZE)) e.putInt(Prefs.BATT_SIZE, Prefs.clamp(j.optInt(Prefs.BATT_SIZE), 3, 15));
         String[] cols = {Prefs.TOD_MORN, Prefs.TOD_NOON, Prefs.TOD_EVE, Prefs.TOD_NIGHT};
         for (String k : cols) if (j.has(k)) e.putInt(k, colour(j.optString(k), 0xFFFFFFFF));
         if (j.has(Prefs.MUSIC_SENS)) e.putInt(Prefs.MUSIC_SENS, Prefs.clamp(j.optInt(Prefs.MUSIC_SENS), 1, 100));
@@ -355,7 +364,7 @@ public final class WebServer {
         if (j.has(Prefs.AMBIENT_STR)) e.putInt(Prefs.AMBIENT_STR, Prefs.clamp(j.optInt(Prefs.AMBIENT_STR), 1, 100));
         if (j.has(Prefs.GLOW_STR)) e.putInt(Prefs.GLOW_STR, Prefs.clamp(j.optInt(Prefs.GLOW_STR), 1, 100));
         String[] bools = {Prefs.H24, Prefs.AMPM, Prefs.BLINK, Prefs.SHIFT, Prefs.AUTO_ON,
-                Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW, Prefs.AUTO_UPDATE, Prefs.TOD_ON, Prefs.FADE, Prefs.SECBAR, Prefs.AMBIENT, Prefs.MUSIC};
+                Prefs.POWER_SAVE, Prefs.CHG_ON, Prefs.GLOW, Prefs.AUTO_UPDATE, Prefs.TOD_ON, Prefs.FADE, Prefs.SECBAR, Prefs.AMBIENT, Prefs.MUSIC, Prefs.BATT_ON};
         for (String k : bools) if (j.has(k)) e.putBoolean(k, j.optBoolean(k));
         if (j.has(Prefs.AUTO_MIN)) e.putInt(Prefs.AUTO_MIN, Prefs.clamp(j.optInt(Prefs.AUTO_MIN), 1, 100));
         if (j.has(Prefs.AUTO_MAX)) e.putInt(Prefs.AUTO_MAX, Prefs.clamp(j.optInt(Prefs.AUTO_MAX), 1, 100));

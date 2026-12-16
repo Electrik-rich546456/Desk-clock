@@ -61,6 +61,14 @@ public class ClockView extends View {
     // AM/PM label
     private int lblX = 88, lblY = 88, lblSize = 12;
 
+    // battery gauge
+    private boolean battOn = false;
+    private int battPos = 0, battSize = 6;
+    private int battPct = -1;
+    private boolean battCharging = false, battPlugged = false, battHeld = false;
+    private final Paint battPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF rf = new android.graphics.RectF();
+
     // Music: the analysis (projectM / LED strip / mix) decides WHEN a hit happens and HOW HARD.
     // Each digit is a little physical body on springs: side-to-side, up-down, towards/away from you
     // (zoom), squash/stretch and three tilts in 3D. Every digit has its own stiffness and damping, so
@@ -272,6 +280,7 @@ public class ClockView extends View {
         segPaint.setStyle(Paint.Style.FILL);
         textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         textPaint.setTextAlign(Paint.Align.CENTER);
+        battPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
     }
 
     // ------------------------------------------------------------------ settings
@@ -302,6 +311,27 @@ public class ClockView extends View {
             glowStr = strength;
             glowShaderKey = -1;
             invalidate();
+        }
+    }
+
+    /** Battery gauge: on/off, corner (0 TL, 1 TR, 2 BL, 3 BR) and height in % of the screen. */
+    public void setBatteryGauge(boolean on, int corner, int sizePct) {
+        if (on != battOn || corner != battPos || sizePct != battSize) {
+            battOn = on;
+            battPos = corner;
+            battSize = sizePct;
+            invalidate();
+        }
+    }
+
+    /** Latest battery reading. held = the charge limit is holding charging off. */
+    public void setBattery(int pct, boolean charging, boolean plugged, boolean held) {
+        if (pct != battPct || charging != battCharging || plugged != battPlugged || held != battHeld) {
+            battPct = pct;
+            battCharging = charging;
+            battPlugged = plugged;
+            battHeld = held;
+            if (battOn) invalidate();
         }
     }
 
@@ -375,6 +405,7 @@ public class ClockView extends View {
         if (swelled) canvas.restore();
 
         if (secBarOn) drawSecondsBar(canvas, w, h);
+        if (battOn && battPct >= 0) drawBattery(canvas, w, h);
 
         if (amPm != 0) {
             // "AM" / "PM" centred on the position chosen in settings (% of the screen)
@@ -555,6 +586,77 @@ public class ClockView extends View {
     }
 
     /** Thin bar along the bottom edge that fills up over each minute. */
+    /**
+     * Small battery outline with its fill and the % beside it, in the digit colour.
+     * A lightning bolt inside means charging; two bars mean the charge limit is holding.
+     */
+    private void drawBattery(Canvas c, float w, float h) {
+        float bh = Math.max(10f, h * battSize / 100f);     // body height
+        float bw = bh * 2.0f;                              // body width
+        float stroke = Math.max(1.5f, bh * 0.09f);
+        float margin = h * 0.03f;
+        battPaint.setTextSize(bh * 0.95f);
+        String txt = battPct + "%";
+        float tw = battPaint.measureText(txt);
+        float gap = bh * 0.35f;
+        float nub = bw * 0.07f;
+        float total = bw + nub + gap + tw;
+        boolean right = battPos == 1 || battPos == 3, bottom = battPos >= 2;
+        float x0 = right ? w - margin - total : margin;
+        float y0 = bottom ? h - margin - bh : margin;
+        if (bottom && secBarOn) y0 -= Math.max(2f, h * secBarH / 100f);   // stay above the seconds bar
+
+        int col = digitColour;
+        int alpha = Math.round(Color.alpha(col) * 0.85f);
+
+        // outline and the little terminal nub
+        battPaint.setColor(col);
+        battPaint.setAlpha(alpha);
+        battPaint.setStyle(Paint.Style.STROKE);
+        battPaint.setStrokeWidth(stroke);
+        rf.set(x0 + stroke / 2, y0 + stroke / 2, x0 + bw - stroke / 2, y0 + bh - stroke / 2);
+        c.drawRoundRect(rf, bh * 0.15f, bh * 0.15f, battPaint);
+        battPaint.setStyle(Paint.Style.FILL);
+        c.drawRect(x0 + bw, y0 + bh * 0.3f, x0 + bw + nub, y0 + bh * 0.7f, battPaint);
+
+        // fill in proportion to the charge
+        float in = stroke * 1.8f;
+        float fw = (bw - 2 * in) * Math.max(0, Math.min(100, battPct)) / 100f;
+        battPaint.setAlpha(Math.round(alpha * 0.55f));
+        c.drawRect(x0 + in, y0 + in, x0 + in + fw, y0 + bh - in, battPaint);
+
+        // state mark in the middle of the body
+        battPaint.setAlpha(alpha);
+        float cx = x0 + bw / 2f, cy = y0 + bh / 2f, s = bh * 0.32f;
+        if (battCharging) {
+            path.reset();                                   // lightning bolt
+            path.moveTo(cx + s * 0.25f, cy - s);
+            path.lineTo(cx - s * 0.55f, cy + s * 0.15f);
+            path.lineTo(cx - s * 0.02f, cy + s * 0.15f);
+            path.lineTo(cx - s * 0.25f, cy + s);
+            path.lineTo(cx + s * 0.55f, cy - s * 0.15f);
+            path.lineTo(cx + s * 0.02f, cy - s * 0.15f);
+            path.close();
+            battPaint.setColor(bgColour);                   // cut out of the fill so it shows on any level
+            battPaint.setStyle(Paint.Style.STROKE);
+            battPaint.setStrokeWidth(stroke * 1.6f);
+            c.drawPath(path, battPaint);
+            battPaint.setColor(col);
+            battPaint.setAlpha(alpha);
+            battPaint.setStyle(Paint.Style.FILL);
+            c.drawPath(path, battPaint);
+        } else if (battPlugged && battHeld) {
+            float bar = s * 0.35f;                          // pause bars: held by the charge limit
+            c.drawRect(cx - s * 0.55f, cy - s * 0.7f, cx - s * 0.55f + bar, cy + s * 0.7f, battPaint);
+            c.drawRect(cx + s * 0.55f - bar, cy - s * 0.7f, cx + s * 0.55f, cy + s * 0.7f, battPaint);
+        }
+
+        // percentage
+        battPaint.setTextAlign(Paint.Align.LEFT);
+        float base = cy - (battPaint.ascent() + battPaint.descent()) / 2f;
+        c.drawText(txt, x0 + bw + nub + gap, base, battPaint);
+    }
+
     private void drawSecondsBar(Canvas c, float w, float h) {
         float bh = Math.max(2f, h * secBarH / 100f);
         barPaint.setColor(digitColour);

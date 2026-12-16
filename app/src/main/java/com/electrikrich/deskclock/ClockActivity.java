@@ -80,6 +80,16 @@ public class ClockActivity extends Activity implements SensorEventListener {
                 }
             };
 
+    /** Battery changes: Android sends these whenever the level, voltage or charging state moves. */
+    private final android.content.BroadcastReceiver batteryReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) { updateBattery(); }
+    };
+
+    private void updateBattery() {
+        Status s = Status.read(this);
+        clock.setBattery(s.percent(), s.charging(), s.plugged != 0, s.plugged != 0 && Status.held(this));
+    }
+
     /** Eases the backlight toward its target so it never jumps or flickers. */
     private final Runnable dimmer = new Runnable() {
         @Override
@@ -162,6 +172,8 @@ public class ClockActivity extends Activity implements SensorEventListener {
         clock.setLabel(prefs.lblX, prefs.lblY, prefs.lblSize);
         clock.setEffects(prefs.fade, prefs.secBar, prefs.secBarH, prefs.ambient, prefs.ambientStr);
         clock.setMusic(prefs.music, prefs.musicKnock, prefs.musicPulse, prefs.musicStyle);
+        clock.setBatteryGauge(prefs.battOn, prefs.battPos, prefs.battSize);
+        updateBattery();                // also catches the charge limit switching hold on/off
         if (resumed) syncMic();
         setRequestedOrientation(prefs.orient == 2 ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
                 : prefs.orient == 1 ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -257,6 +269,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
             });
         }
 
+        registerReceiver(batteryReceiver, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         handler.post(ticker);
         handler.post(dimmer);
         if (lightSensor != null) {
@@ -269,6 +282,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
         super.onPause();
         resumed = false;
         AudioReactor.stop();
+        try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) { }
         handler.removeCallbacks(ticker);
         handler.removeCallbacks(dimmer);
         if (lightSensor != null) sensorManager.unregisterListener(this);

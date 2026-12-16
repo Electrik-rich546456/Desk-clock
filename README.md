@@ -12,7 +12,9 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
   - Small shift every minute to stop AMOLED burn-in
   - Automatic brightness on or off, darkest and brightest levels, **Set dark now** / **Set bright now** calibration, manual brightness
   - Power saving on start, or **Apply power saving now** with a report of what worked
-- The web page's sections fold up: tap a heading to open or close it, and the page remembers which are open in that browser.
+- **Battery gauge** on the clock face: a small battery with its % in a corner of your choice, in the digit colour. A lightning bolt inside means charging; two bars mean the charge limit is holding.
+- **Battery & phone** details on both settings screens, updated live: level, cell voltage (`voltage_now`), the fuel gauge's resting voltage where the kernel shows it, state (charging, held by the charge limit, on battery), power source, health, battery and CPU temperature, charge-limit status and the web address.
+- Both settings screens fold up: tap a card's title to open or close it, and which ones are open is remembered. On the phone, colour pickers stay folded until you tap them.
 - Back button does nothing. Runs on Android 4.1 and up with no extra libraries.
 
 ## Effects
@@ -58,6 +60,8 @@ While the clock is running it serves a settings page at `http://<phone-ip>:8080`
 ## Charge limit (rooted Galaxy S2)
 
 For a clock that's always on its charger, charging can stop at a set level (default 80%) and start again at a lower one (default 60%), so the battery isn't held full all the time. It uses the S2 battery driver's factory test switch `/sys/class/power_supply/battery/batt_test_value`: writing `3` makes the driver report "overheat" and switch the charger off, `0` puts it back to normal. Turning the limit off or unplugging always restores normal charging. Off by default.
+
+While it holds, Android shows battery health as "overheat" (that's the switch, not a real temperature) and the phone runs from the battery: the S2 can't run from USB alone with charging off. So the battery drifts down to the lower level, then charges back up. The settings screens explain this in the Health and State lines.
 
 ## Versions
 
