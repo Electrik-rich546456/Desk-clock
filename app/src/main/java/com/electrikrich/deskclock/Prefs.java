@@ -48,6 +48,8 @@ public final class Prefs {
     public static final String MUSIC_KNOCK = "musicKnock";// how hard bass hits knock the digits %
     public static final String MUSIC_METHOD = "musicMethod"; // 0 = projectM, 1 = audio-reactive-led-strip, 2 = mix
     public static final String MUSIC_STYLE = "musicStyle";// 0 bounce, 1 knock about 3D, 2 zoom, 3 jelly, 4 ripple, 5 tumble, 6 automatic
+    public static final String MUSIC_TIMING = "musicTiming"; // 0 = hits, 1 = the beat (tempo lock), 2 = both
+    public static final String[] MUSIC_TIMING_NAMES = {"Hits", "The beat (tempo lock)", "Both"};
     public static final String MUSIC_PULSE = "musicPulse";// background pulse strength %
     public static final String AUTO_UPDATE = "autoUpdate"; // check GitHub for a new release daily (~3 am)
     public static final String UPD_LAST = "updLast";
@@ -79,7 +81,7 @@ public final class Prefs {
     public final boolean webOn, chgOn, glow, autoUpdate, todOn, fade, secBar, ambient;
     public final int todMorn, todNoon, todEve, todNight, secBarH, ambientStr;
     public final boolean music;
-    public final int musicSens, musicKnock, musicPulse, musicStyle, musicMethod;
+    public final int musicSens, musicKnock, musicPulse, musicStyle, musicMethod, musicTiming;
     public final int glowAmCol, glowPmCol, glowStr;
     public final int lblX, lblY, lblSize;
     public final String webPass;
@@ -127,6 +129,7 @@ public final class Prefs {
         musicPulse = clamp(p.getInt(MUSIC_PULSE, 40), 0, 100);
         musicStyle = clamp(p.getInt(MUSIC_STYLE, 1), 0, 6);
         musicMethod = clamp(p.getInt(MUSIC_METHOD, 0), 0, 2);
+        musicTiming = clamp(p.getInt(MUSIC_TIMING, 0), 0, 2);
         secBar = p.getBoolean(SECBAR, false);
         secBarH = clamp(p.getInt(SECBAR_H, 1), 1, 10);
         ambient = p.getBoolean(AMBIENT, false);

@@ -88,9 +88,10 @@ section.shut>*:not(h2){display:none}
 <div class="r"><label for="musicSens">Sensitivity</label><span class="v" id="musicSensV"></span><input type="range" id="musicSens" min="1" max="100"></div>
 <div class="r"><label for="musicMethod">Music analysis<small>projectM / Milkdrop: each band against its own recent average, so hits pop out. audio-reactive-led-strip: 24 bands with one shared auto-gain, so it follows the overall energy and shape of the sound. Mix: projectM's punchy hits move the digits, the LED strip's smooth energy drives the glow</small></label><select id="musicMethod"><option value="0">projectM / Milkdrop</option><option value="1">audio-reactive-led-strip</option><option value="2">Mix of both</option></select></div>
 <div class="r"><label for="musicStyle">Movement<small>Knock about 3D: each digit knocked its own random way, towards or away from you and tilted. Zoom pulse: all punch towards you. Jelly: squash and stretch. Ripple: each hit rolls left to right. Tumble: flip and rock in 3D. Automatic: a different mode every ~30 s</small></label><select id="musicStyle"><option value="0">Bounce together</option><option value="1">Knock about 3D</option><option value="2">Zoom pulse</option><option value="3">Jelly</option><option value="4">Ripple</option><option value="5">Tumble</option><option value="6">Automatic</option></select></div>
+<div class="r"><label for="musicTiming">Move the digits on<small>Hits: whenever the bass jumps. The beat: works out the tempo (70-200 BPM, house to drum and bass) and moves on every beat, beat 1 of the bar harder, steady through quiet bits. Both: the beat plus big hits in between. While it's still finding the tempo it uses hits. Sync offsets and the tracker's settings are in Advanced</small></label><select id="musicTiming"><option value="0">Hits</option><option value="1">The beat (tempo lock)</option><option value="2">Both</option></select></div>
 <div class="r"><label for="musicKnock">Movement strength</label><span class="v" id="musicKnockV"></span><input type="range" id="musicKnock" min="1" max="100"></div>
 <div class="r"><label for="musicPulse">Background pulse strength</label><span class="v" id="musicPulseV"></span><input type="range" id="musicPulse" min="0" max="100"></div>
-<div class="r"><label>Levels<small id="micStatus">-</small><small id="musicNow">-</small></label><div class="meters"><div><i id="mB"></i><span>Bass</span></div><div><i id="mM"></i><span>Mid</span></div><div><i id="mH"></i><span>High</span></div></div></div>
+<div class="r"><label>Levels<small id="micStatus">-</small><small id="musicNow">-</small><small id="bpmNow">Tempo: -</small></label><div class="meters"><div><i id="mB"></i><span>Bass</span></div><div><i id="mM"></i><span>Mid</span></div><div><i id="mH"></i><span>High</span></div></div></div>
 </div>
 <div id="mt1" hidden><p class="intro">Fine control of what counts as a beat and how the digits move. Changed values show in blue; the defaults are the normal settings. Changes show on the clock straight away.</p><div id="tune0"></div><div class="btns"><button type="button" class="g" onclick="tuneReset(0)">Reset advanced to defaults</button></div></div>
 <div id="mt2" hidden><p class="intro">The analysis itself: projectM's loudness rates, the audio-reactive-led-strip filters, the noise gate and how sound is captured. It's easy to make it stop reacting &ndash; use Reset if it goes quiet. Capture settings restart the microphone.</p><div id="tune1"></div><div class="btns"><button type="button" class="g" onclick="tuneReset(1)">Reset super advanced to defaults</button></div></div>
@@ -164,7 +165,7 @@ section.shut>*:not(h2){display:none}
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","battOn","battPos","battSize","digX","digY","digSize"];
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","musicTiming","battOn","battPos","battSize","digX","digY","digSize"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -210,7 +211,7 @@ function labels(){
   pv.style.color=dc;
   ["todNight","todMorn","todNoon","todEve"].forEach(function(k){$(k).disabled=!$("todOn").checked});$("digitCol").disabled=$("todOn").checked;
   ["musicSens","musicKnock","musicPulse"].forEach(function(k){$(k+"V").textContent=$(k).value+"%";$(k).disabled=!$("music").checked});
-  $("musicStyle").disabled=$("musicMethod").disabled=!$("music").checked;
+  $("musicStyle").disabled=$("musicMethod").disabled=$("musicTiming").disabled=!$("music").checked;
   $("secBarHV").textContent=$("secBarH").value+"%";$("ambientStrV").textContent=$("ambientStr").value+"%";
   $("secBarH").disabled=!$("secBar").checked;$("ambientStr").disabled=!$("ambient").checked;
   var bar=$("pvBar");bar.style.display=$("secBar").checked?"block":"none";bar.style.background=dc;
@@ -292,13 +293,15 @@ function power(){var b=$("pwrBtn");b.disabled=true;b.textContent="Working... (al
 function meters(s){
   $("mB").style.height=(s.lvBass||0)+"%";$("mM").style.height=(s.lvMid||0)+"%";$("mH").style.height=(s.lvHigh||0)+"%";
   $("micStatus").textContent=s.micStatus||"-";
-  $("musicNow").textContent=s.musicNow?"Music detected":"Quiet (room noise ignored)";}
+  $("musicNow").textContent=s.musicNow?"Music detected":"Quiet (room noise ignored)";
+  var lockAt=(S.tv&&S.tv.lockConf!==undefined?S.tv.lockConf:0.25)*100;
+  $("bpmNow").textContent="Tempo: "+(s.bpm>0?s.bpm+" BPM ("+(s.beatConf>=lockAt?"locked":"finding the beat")+", "+s.beatConf+"%)":(s.musicNow?"listening...":"-"));}
 // Live levels: the phone streams them ~20 times a second while "React to music" is on.
 var es=null;
 function stream(){
   var want=$("music").checked&&!document.hidden;
   if(want&&!es){es=new EventSource("/api/levels");
-    es.onmessage=function(e){var p=e.data.split(",");meters({lvBass:+p[0],lvMid:+p[1],lvHigh:+p[2],musicNow:p[3]==="1",micStatus:p.slice(4).join(",")})};
+    es.onmessage=function(e){var p=e.data.split(",");meters({lvBass:+p[0],lvMid:+p[1],lvHigh:+p[2],musicNow:p[3]==="1",bpm:+p[4],beatConf:+p[5],micStatus:p.slice(6).join(",")})};
     es.onerror=function(){if(es){es.close();es=null}setTimeout(stream,2000)};}
   else if(!want&&es){es.close();es=null;meters({lvBass:0,lvMid:0,lvHigh:0,micStatus:"Off"})}
 }

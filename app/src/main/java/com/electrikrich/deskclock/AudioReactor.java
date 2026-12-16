@@ -33,6 +33,15 @@ final class AudioReactor {
     static volatile float smBass, smMid, smTreb;             // smoothed (swell and background glow)
     static volatile boolean music;                           // clearly above the room's noise
     static volatile String status = "Off";
+    // Beat tracking (from the clock's first music version, now with adjustable settings):
+    // spectral-flux onsets in the kick-drum range, then the tempo from their autocorrelation
+    // (find the bar first, then split it into beats), then the phase of the beats and of the bar.
+    static volatile long beatAnchor, barAnchor;   // uptime ms of a beat / of beat 1 of a bar, as heard
+    static volatile float beatPeriod;             // ms between beats, 0 = no tempo yet
+    static volatile float beatConf;               // 0..1, how steady the tempo looks
+    static volatile int bpm;
+    static volatile boolean viaNet;               // sound is coming from the PC (for the sync offset)
+
     /** A lead with a microphone contact is in the headset jack, so sound comes from there. */
     static volatile boolean jack;
 
@@ -65,6 +74,7 @@ final class AudioReactor {
     private static void reset() {
         hitBass = hitMid = hitTreb = smBass = smMid = smTreb = 0f;
         music = false;
+        beatPeriod = 0f; beatConf = 0f; bpm = 0;
     }
 
     static void setSensitivity(int s) { sensitivity = s; }
@@ -168,6 +178,7 @@ final class AudioReactor {
             float carry = 0f;
             String base = "Listening";
             int inPeak = 0;                       // loudest sample this second, for the "input" level
+            viaNet = net;
             if (net) {
                 netPos = netTotal;
                 status = "Listening (Wi-Fi from the PC, " + (RATE / 1000) + " kHz)";
@@ -218,6 +229,14 @@ final class AudioReactor {
             float[] mel = null, melSm = null, bandGain = null;
             float melGain = 1e-6f, melNoise = -1f;
             float sB = 0f, sM = 0f, sT = 0f;               // slower smoothing for swell / glow (LED method)
+
+            // beat tracking: onset strength is kept every 10 ms whatever the FFT / hop / rate
+            float[] prevMag = new float[N / 2];
+            float[] env = new float[1];
+            int envCount = 0, envN = 0;
+            float envAcc = 0f, sinceTempo = 0f;
+            long lastOnset = 0;
+            beatPeriod = 0f; beatConf = 0f; bpm = 0;
 
             while (running) {
                 // a capture setting changed, or a lead went in / came out of the jack: reopen
@@ -279,6 +298,63 @@ final class AudioReactor {
                 b.update(sum(re, im, f0, f1, N, RATE), dt);
                 m.update(sum(re, im, f1, f2, N, RATE), dt);
                 t.update(sum(re, im, f2, f3, N, RATE), dt);
+
+                // ---- beat tracking: spectral flux in the beat band ----
+                long stamp = android.os.SystemClock.uptimeMillis();
+                {
+                    int k0 = Math.max(1, (int) (Tune.v(Tune.ONSET_LO) * N / RATE));
+                    int k1 = Math.min(N / 2 - 1, Math.max(k0, (int) (Tune.v(Tune.ONSET_HI) * N / RATE)));
+                    float flux = 0f;
+                    for (int k = k0; k <= k1; k++) {
+                        float mag = (float) Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+                        float d = mag - prevMag[k];
+                        if (d > 0) flux += d;
+                        prevMag[k] = mag;
+                    }
+                    if (!music) flux = 0f;                       // room noise / silence: no onsets
+                    // one envelope entry per whole number of hops, as close to 10 ms as possible
+                    int envHops = Math.max(1, Math.round(10f / (dt * 1000f)));
+                    float stepMs = envHops * dt * 1000f;
+                    int want = Math.max(300, Math.round(Tune.v(Tune.TEMPO_HIST) * 1000f / stepMs));
+                    if (env.length != want) { env = new float[want]; envCount = 0; }
+                    // adaptive threshold from the last ~0.5 s of onset strength
+                    int look = Math.min(Math.max(4, Math.round(Tune.v(Tune.ONSET_LOOK) * 1000f / stepMs)), Math.min(envCount, want));
+                    float mean = 0f, sq = 0f;
+                    for (int j = 1; j <= look; j++) {
+                        float v = env[(envCount - j) % want];
+                        mean += v; sq += v * v;
+                    }
+                    if (look > 0) { mean /= look; sq = sq / look - mean * mean; }
+                    float sd = (float) Math.sqrt(Math.max(0f, sq));
+                    float kk = Tune.v(Tune.ONSET_K) - sensitivity / 60f;
+                    if (look >= 4 && flux > mean + kk * sd && flux > mean * Tune.v(Tune.ONSET_RATIO) && flux > 1e-4f
+                            && stamp - lastOnset > Tune.v(Tune.ONSET_GAP)) {
+                        lastOnset = stamp;
+                        // a clear onset close to a predicted beat pulls the beat phase towards it,
+                        // so timing stays tight between tempo checks
+                        float per = beatPeriod;
+                        if (per > 0 && music) {
+                            long kb = Math.round((stamp - beatAnchor) / (double) per);
+                            float err = stamp - (beatAnchor + kb * per);
+                            if (Math.abs(err) < 0.15f * per) {
+                                long nudge = Math.round(err * 0.2f);
+                                beatAnchor += nudge;
+                                barAnchor += nudge;
+                            }
+                        }
+                    }
+                    envAcc += flux; envN++;
+                    if (envN >= envHops) {
+                        env[envCount % want] = envAcc / envN;
+                        envCount++;
+                        envAcc = 0f; envN = 0;
+                    }
+                    sinceTempo += dt;
+                    if (envCount >= want && sinceTempo >= Tune.v(Tune.TEMPO_EVERY)) {
+                        sinceTempo = 0f;
+                        tempo(env, envCount, stepMs, stamp);
+                    }
+                }
 
                 // Music present? At least one band clearly above its own background noise.
                 // Sensitivity 1..100 sets how far above (gateMax .. gateMin times, default 6x .. 1.5x).
@@ -370,6 +446,101 @@ final class AudioReactor {
                 rec.release();
             }
         }
+    }
+
+    // ------------------------------------------------------------------ tempo
+
+    /**
+     * Autocorrelation of the onset strength gives the bar and so the beat period; a comb search
+     * gives the phase of the beats, and of beat 1 of the bar.
+     */
+    private static void tempo(float[] ring, int count, float stepMs, long stamp) {
+        int n = ring.length;
+        float[] x = new float[n];
+        float mean = 0f;
+        for (int i = 0; i < n; i++) { x[i] = ring[(count - n + i) % n]; mean += x[i]; }
+        mean /= n;
+        float ac0 = 0f;
+        for (int i = 0; i < n; i++) { x[i] -= mean; ac0 += x[i] * x[i]; }
+        if (ac0 <= 1e-12f) { beatConf *= 0.5f; return; }
+
+        float bMin = Tune.v(Tune.BPM_MIN), bMax = Math.max(bMin + 10, Tune.v(Tune.BPM_MAX));
+        int lMin = Math.max(1, (int) Math.floor(60000f / bMax / stepMs)), lMax = (int) Math.ceil(60000f / bMin / stepMs);
+        // Step 1 - the bar: the groove repeats every 4 beats, which is never ambiguous
+        // (drum and bass's two-step kick repeats every 1.5 beats, which fools beat-level guesses).
+        int pMin = 4 * lMin, pMax = Math.min(n - n / 4, 8 * lMax);
+        if (pMax <= pMin + 2) { beatConf *= 0.5f; return; }
+        float[] ac = new float[pMax + 2];
+        for (int L = 1; L <= pMax + 1; L++) {
+            float sum = 0f;
+            for (int i = L; i < n; i++) sum += x[i] * x[i - L];
+            ac[L] = Math.max(0f, sum / (n - L));
+        }
+        float hw = Tune.v(Tune.HALF_W), qw = Tune.v(Tune.QUARTER_W);
+        int bar = -1;
+        float bestBar = 0f;
+        for (int L = pMin; L <= pMax; L++) {
+            if (ac[L] < ac[L - 1] || ac[L] < ac[L + 1]) continue;
+            float sc = ac[L] + hw * at(ac, L / 2f) + qw * at(ac, L / 4f);
+            if (sc > bestBar * 1.02f) { bestBar = sc; bar = L; }
+        }
+        if (bar < 0 || bestBar <= 0f) { beatConf *= 0.5f; return; }
+
+        // Step 2 - the beat: split the bar in 2, 4, 8 or 16, picking the tempo nearest the preferred one
+        float beatLag = -1f, bestPrior = -1f, pref = Tune.v(Tune.BPM_PREF), pw = Tune.v(Tune.PRIOR_W);
+        for (int k : new int[]{2, 4, 8, 16}) {
+            float l = bar / (float) k;
+            float bpmK = 60000f / (l * stepMs);
+            if (bpmK < bMin || bpmK > bMax) continue;
+            double oct = Math.log(bpmK / pref) / Math.log(2);
+            float prior = (float) Math.exp(-0.5 * oct * oct / pw);
+            if (prior > bestPrior) { bestPrior = prior; beatLag = l; }
+        }
+        if (beatLag < 0) { beatConf *= 0.5f; return; }
+        float a = ac[bar - 1], b = ac[bar], c = ac[bar + 1];
+        float den = a - 2 * b + c;
+        float frac = Math.abs(den) > 1e-12f ? 0.5f * (a - c) / den : 0f;
+        float lag = beatLag * ((bar + Math.max(-0.5f, Math.min(0.5f, frac))) / bar);
+        int L = Math.max(1, Math.round(lag));
+        float conf = Math.max(0f, Math.min(1f, b / (ac0 / n)));
+
+        // phase of the beats: the offset that lines a comb of beats up with the most onset energy
+        int bestO = 0;
+        float bestS = -1f;
+        for (int o = 0; o < L; o++) {
+            float sum = 0f;
+            for (float q = n - 1 - o; q >= 0; q -= lag) sum += x[Math.round(q)] + mean;
+            if (sum > bestS) { bestS = sum; bestO = o; }
+        }
+        // beat 1 of the bar: which of the four beat positions carries the most energy a bar apart
+        float barLen = lag * 4;
+        int bestJ = 0;
+        float bestB = -1f;
+        for (int j = 0; j < 4; j++) {
+            float sum = 0f;
+            for (float q = n - 1 - bestO - j * lag; q >= 0; q -= barLen) sum += x[Math.round(q)] + mean;
+            if (sum > bestB) { bestB = sum; bestJ = j; }
+        }
+
+        float period = lag * stepMs, old = beatPeriod;
+        if (old > 0 && Math.abs(period - old) / old < Tune.v(Tune.TEMPO_HOLD) / 100f) {
+            float t = Tune.v(Tune.TEMPO_SMOOTH);
+            period = old * t + period * (1 - t);
+        }
+        beatPeriod = period;
+        beatAnchor = stamp - Math.round(bestO * stepMs);
+        barAnchor = stamp - Math.round((bestO + bestJ * lag) * stepMs);
+        float cs = Tune.v(Tune.CONF_SMOOTH);
+        beatConf = beatConf * cs + conf * (1 - cs);
+        bpm = Math.round(60000f / period);
+    }
+
+    /** Autocorrelation value at a fractional lag (linear interpolation). */
+    private static float at(float[] ac, float lag) {
+        int i = (int) lag;
+        if (i < 1 || i + 1 >= ac.length) return 0f;
+        float f = lag - i;
+        return ac[i] * (1 - f) + ac[i + 1] * f;
     }
 
     // ------------------------------------------------------------------ sound from the PC over Wi-Fi

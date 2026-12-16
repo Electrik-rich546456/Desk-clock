@@ -32,6 +32,8 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 
 For a microphone in a room, each band also learns the background noise (fan, hum), and the phone's own auto-gain and noise suppression are switched off. Anything not clearly above the background counts as silence, so the clock goes still when the music stops.
 
+**Move the digits on:** *Hits* (whenever the bass jumps), *The beat* (tracks the tempo, 70-200 BPM, and moves on every predicted beat with beat 1 of the bar harder; sync offsets for the mic and for Wi-Fi make up for the delay) or *Both* (the beat plus big hits in between). While the tempo isn't locked the beat modes use hits. The web page shows the BPM and how sure it is.
+
 Music settings come in three tabs (three cards on the phone): **Basic**, **Advanced** (band edges, what counts as a hit, spring stiffness and damping, stagger, swell, glow mix, frame rate) and **Super advanced** (projectM's loudness rates, every audio-reactive-led-strip filter, the noise gate, and capture: FFT size, hop, sample rate, audio source, window, phone processing). Changed values show in blue, each has a reset, and each tab has "Reset to defaults". The defaults are the values the clock always used.
 
 **Sound from the PC (no script, no wiring):** PipeWire's built-in RTP sink appears on the PC as an ordinary output called "Desk Clock (S2)" that you wire up in a patchbay (qpwgraph, Helvum...). The clock listens on UDP port 46000; while sound arrives it uses that instead of the microphone, and goes back to the mic 1.5 s after it stops. Put this in `~/.config/pipewire/pipewire.conf.d/desk-clock.conf` (change the IP to the phone's), then `systemctl --user restart pipewire`:

@@ -97,7 +97,8 @@ public class ClockView extends View {
     private final android.graphics.Camera camera3d = new android.graphics.Camera();
     private final android.graphics.Matrix m3d = new android.graphics.Matrix();
     private float prevHit = 0f, hitAvg = 0.1f;
-    private long lastKick = 0;
+    private long lastKick = 0, lastBeatFired = 0;
+    private int timing = 0;                  // 0 hits, 1 the beat, 2 both
     private float swell = 1f, pulseLevel = 0f;
     private long lastFrame = 0;
     private float lastDw = 100f;
@@ -120,7 +121,8 @@ public class ClockView extends View {
     }
 
     /** @param style STYLE_BOUNCE .. STYLE_AUTO */
-    public void setMusic(boolean on, int strength, int pulse, int style) {
+    public void setMusic(boolean on, int strength, int pulse, int style, int timingMode) {
+        timing = timingMode;
         moveStr = strength;
         pulseStr = pulse;
         musicStyle = style;
@@ -248,11 +250,40 @@ public class ClockView extends View {
         boolean isHit = AudioReactor.music && hit > Tune.v(Tune.HIT_MIN) && hit > prevHit * Tune.v(Tune.HIT_JUMP)
                 && hit > hitAvg * Tune.v(Tune.HIT_OVER_AVG) && now - lastKick > Tune.v(Tune.HIT_GAP);
         prevHit = hit;
-        if (isHit) {
+
+        // When to kick: on hits, on the tracked beat, or both. Without a confident tempo lock the
+        // beat modes fall back to hits, so the clock never just sits still while it's finding the beat.
+        float kickAt = -1f;                                  // strength of a kick this frame, -1 = none
+        float per = AudioReactor.beatPeriod;
+        boolean locked = timing != 0 && per > 0f && AudioReactor.beatConf >= Tune.v(Tune.LOCK_CONF) && AudioReactor.music;
+        if (locked) {
+            long off = Math.round(Tune.v(AudioReactor.viaNet ? Tune.OFF_NET : Tune.OFF_MIC));
+            long anchor = AudioReactor.beatAnchor - off;
+            long k = (long) Math.floor((now - anchor) / (double) per);
+            long beatTime = anchor + Math.round(k * (double) per);      // most recent predicted beat
+            float window = Math.max(70f, 1.5f * 1000f / Tune.v(Tune.FPS));
+            if (beatTime > lastBeatFired + per * 0.5f && now - beatTime < window) {
+                lastBeatFired = beatTime;
+                float strength = 0.7f + 0.5f * Math.min(1f, AudioReactor.smBass);
+                long barA = AudioReactor.barAnchor - off;
+                long idx = Math.round((beatTime - barA) / (double) per);
+                if (((idx % 4) + 4) % 4 == 0) strength *= 1f + Tune.v(Tune.DOWNBEAT) / 100f;   // beat 1 of the bar
+                kickAt = strength;
+                lastKick = now;
+            }
+            // "Both": a big hit between beats still kicks
+            if (kickAt < 0 && timing == 2 && isHit && hit > hitAvg * Tune.v(Tune.BOTH_EXTRA) && now - lastKick > 120) {
+                kickAt = hit;
+                lastKick = now;
+            }
+        } else if (isHit) {
+            kickAt = hit;
             lastKick = now;
+        }
+        if (kickAt >= 0) {
             int style = musicStyle;
             if (style == STYLE_AUTO) {
-                // automatic: switch to another mode every ~30 s, always on a hit
+                // automatic: switch to another mode every ~30 s, always on a kick
                 if (now - autoSince > Tune.v(Tune.AUTO_EVERY) * 1000f) {
                     int next;
                     do { next = rnd.nextInt(STYLE_AUTO); } while (next == autoStyle);
@@ -261,7 +292,7 @@ public class ClockView extends View {
                 }
                 style = autoStyle;
             }
-            hit(style, hit, now);
+            hit(style, kickAt, now);
         }
 
         // springs: every axis pulls back home, each digit with its own stiffness and damping

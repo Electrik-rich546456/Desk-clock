@@ -168,6 +168,9 @@ public class SettingsActivity extends Activity implements SensorEventListener {
                 + "the LED strip's energy drives the glow.");
         spinner("Movement", Prefs.MUSIC_STYLE, new String[]{"Bounce together", "Knock about 3D", "Zoom pulse",
                 "Jelly", "Ripple", "Tumble", "Automatic"}, p.musicStyle);
+        spinner("Move the digits on", Prefs.MUSIC_TIMING, Prefs.MUSIC_TIMING_NAMES, p.musicTiming);
+        hint("Hits: whenever the bass jumps. The beat: works out the tempo (70-200 BPM) and moves on every beat, "
+                + "beat 1 of the bar harder. Both: the beat plus big hits in between. Timing settings are in Music: advanced.");
         slider("Movement strength", null, Prefs.MUSIC_KNOCK, p.musicKnock, 1, 100, "%");
         slider("Background pulse", null, Prefs.MUSIC_PULSE, Math.max(1, p.musicPulse), 1, 100, "%");
 

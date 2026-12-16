@@ -57,7 +57,11 @@ final class Tune {
             LED_LO = 39, LED_HI = 40, LED_BANDS = 41, LED_GAIN_RISE = 42, LED_GAIN_FALL = 43,
             LED_SM_RISE = 44, LED_SM_FALL = 45, LED_BAND_RISE = 46, LED_BAND_FALL = 47, LED_POW = 48,
             LED_NOISE_MUL = 49, LED_SCALE = 50, LED_GLOW_RISE = 51, LED_GLOW_FALL = 52,
-            FFT = 53, HOP = 54, RATE = 55, SOURCE = 56, WINDOW = 57, PHONE_FX = 58, NET = 59, NET_RATE = 60;
+            FFT = 53, HOP = 54, RATE = 55, SOURCE = 56, WINDOW = 57, PHONE_FX = 58, NET = 59, NET_RATE = 60,
+            OFF_MIC = 61, OFF_NET = 62, BPM_MIN = 63, BPM_MAX = 64, BPM_PREF = 65, LOCK_CONF = 66, DOWNBEAT = 67,
+            BOTH_EXTRA = 68, ONSET_LO = 69, ONSET_HI = 70, ONSET_GAP = 71,
+            ONSET_K = 72, ONSET_RATIO = 73, ONSET_LOOK = 74, TEMPO_HIST = 75, TEMPO_EVERY = 76, HALF_W = 77,
+            QUARTER_W = 78, PRIOR_W = 79, TEMPO_HOLD = 80, TEMPO_SMOOTH = 81, CONF_SMOOTH = 82;
 
     static final String G_BANDS = "What counts as bass, mid and treble",
             G_HIT = "When a beat counts as a hit",
@@ -67,7 +71,9 @@ final class Tune {
             G_GATE = "Room-noise gate and silence",
             G_LED = "audio-reactive-led-strip",
             G_CAP = "Sound capture (the microphone restarts)",
-            G_NET = "Sound from the PC (Wi-Fi)";
+            G_NET = "Sound from the PC (Wi-Fi)",
+            G_BEAT = "Beat tracking (\"Move the digits on: the beat\")",
+            G_BEAT2 = "Beat tracker internals";
 
     static final P[] ALL = {
             a(G_BANDS, "bassLo", "Bass from", "Lowest sound counted as bass. A phone mic hears little below ~80 Hz; line-in can go lower", 20, 400, 5, 80, "Hz"),
@@ -143,6 +149,30 @@ final class Tune {
             new P(ADV, G_NET, "netRate", "Wi-Fi sound: analyse at",
                     "24 kHz matches the microphone settings (finer bass). 48 kHz uses the full spectrum up to 20 kHz",
                     0, 1, 1, 0, "", new String[]{"24 kHz", "48 kHz (full)"}, true),
+
+            a(G_BEAT, "offMic", "Sync offset, microphone", "Move this much earlier than the beat was heard. Up if the digits move after the beat, down if before", 0, 500, 5, 150, "ms"),
+            a(G_BEAT, "offNet", "Sync offset, Wi-Fi from the PC", "The same when the sound comes from the PC", 0, 500, 5, 60, "ms"),
+            a(G_BEAT, "bpmMin", "Slowest tempo", null, 50, 140, 1, 70, "BPM"),
+            a(G_BEAT, "bpmMax", "Fastest tempo", "200 covers drum and bass / jungle", 100, 240, 1, 200, "BPM"),
+            a(G_BEAT, "bpmPref", "Preferred tempo", "When a song could be read as half or double speed, pick the one nearer this", 60, 200, 1, 125, "BPM"),
+            a(G_BEAT, "lockConf", "Lock needs confidence", "Below this it reacts to hits instead. Lower locks sooner but may lock wrongly", 0, 1, 0.01f, 0.25f, ""),
+            a(G_BEAT, "downbeat", "First beat of the bar hits harder", "Extra strength on beat 1 of each 4", 0, 200, 5, 50, "%"),
+            a(G_BEAT, "bothExtra", "\"Both\": extra kick for hits over", "Between beats, a hit this many times the recent bass average still kicks", 1, 5, 0.05f, 2, "x"),
+            a(G_BEAT, "onsetLo", "Beat band from", "Where the tracker listens for kicks", 20, 400, 5, 30, "Hz"),
+            a(G_BEAT, "onsetHi", "Beat band up to", null, 100, 2000, 10, 300, "Hz"),
+            a(G_BEAT, "onsetGap", "Shortest gap between onsets", "100 ms allows fast breakbeats", 40, 500, 5, 100, "ms"),
+
+            s(G_BEAT2, "onsetK", "Onset threshold", "Standard deviations above the recent flux (minus sensitivity / 60)", 0, 5, 0.05f, 2.2f, ""),
+            s(G_BEAT2, "onsetRatio", "Onset must also beat the mean by", null, 1, 3, 0.05f, 1.25f, "x"),
+            s(G_BEAT2, "onsetLook", "Onset threshold looks back", null, 0.1f, 2, 0.05f, 0.5f, "s"),
+            s(G_BEAT2, "tempoHist", "Tempo history", "Longer = steadier, slower to follow a new song", 3, 16, 0.5f, 8, "s"),
+            s(G_BEAT2, "tempoEvery", "Re-check tempo every", null, 0.1f, 3, 0.1f, 0.5f, "s"),
+            s(G_BEAT2, "halfW", "Bar test: half-bar weight", "A real 4/4 bar repeats at half and quarter length", 0, 2, 0.05f, 0.8f, ""),
+            s(G_BEAT2, "quarterW", "Bar test: quarter-bar weight", null, 0, 2, 0.05f, 0.6f, ""),
+            s(G_BEAT2, "priorW", "Preferred-tempo pull width", "In octaves squared. Smaller = stronger pull", 0.05f, 2, 0.05f, 0.5f, ""),
+            s(G_BEAT2, "tempoHold", "Keep the tempo if the new one is within", null, 0, 20, 0.5f, 6, "%"),
+            s(G_BEAT2, "tempoSmooth", "Tempo smoothing", "Share of the old tempo kept each check", 0, 0.95f, 0.05f, 0.7f, ""),
+            s(G_BEAT2, "confSmooth", "Confidence smoothing", null, 0, 0.95f, 0.05f, 0.6f, ""),
     };
 
     static final int[] FFT_SIZES = {256, 512, 1024, 2048};
