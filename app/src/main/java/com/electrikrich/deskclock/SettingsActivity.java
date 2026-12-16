@@ -128,6 +128,10 @@ public class SettingsActivity extends Activity implements SensorEventListener {
 
         // ---- Clock face ----
         card("Clock face", false);
+        slider("Digits across", "Centre of the digits. 50 = middle, lower moves them left", Prefs.DIG_X, p.digX, 0, 100, "%");
+        slider("Digits down", "50 = middle", Prefs.DIG_Y, p.digY, 0, 100, "%");
+        slider("Digit size", "% of the largest that fits. Make room for AM / PM", Prefs.DIG_SIZE, p.digSize, 40, 100, "%");
+        divider();
         toggle("24-hour clock", null, Prefs.H24, p.h24);
         toggle("Show AM / PM", "12-hour mode only", Prefs.AMPM, p.ampm);
         slider("AM / PM across", "0 = left edge, 100 = right edge", Prefs.LBL_X, Math.max(1, p.lblX), 1, 100, "%");

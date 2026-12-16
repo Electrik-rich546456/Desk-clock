@@ -311,6 +311,9 @@ public final class WebServer {
         j.put(Prefs.CHG_STOP, p.chgStop);
         j.put(Prefs.CHG_START, p.chgStart);
         j.put("hasPass", p.webPass.length() > 0);
+        j.put(Prefs.DIG_X, p.digX);
+        j.put(Prefs.DIG_Y, p.digY);
+        j.put(Prefs.DIG_SIZE, p.digSize);
         j.put(Prefs.BATT_ON, p.battOn);
         j.put(Prefs.BATT_POS, p.battPos);
         j.put(Prefs.BATT_SIZE, p.battSize);
@@ -351,6 +354,9 @@ public final class WebServer {
         if (j.has(Prefs.LBL_Y)) e.putInt(Prefs.LBL_Y, Prefs.clamp(j.optInt(Prefs.LBL_Y), 0, 100));
         if (j.has(Prefs.LBL_SIZE)) e.putInt(Prefs.LBL_SIZE, Prefs.clamp(j.optInt(Prefs.LBL_SIZE), 3, 40));
         if (j.has(Prefs.ORIENT)) e.putInt(Prefs.ORIENT, Prefs.clamp(j.optInt(Prefs.ORIENT), 0, 3));
+        if (j.has(Prefs.DIG_X)) e.putInt(Prefs.DIG_X, Prefs.clamp(j.optInt(Prefs.DIG_X), 0, 100));
+        if (j.has(Prefs.DIG_Y)) e.putInt(Prefs.DIG_Y, Prefs.clamp(j.optInt(Prefs.DIG_Y), 0, 100));
+        if (j.has(Prefs.DIG_SIZE)) e.putInt(Prefs.DIG_SIZE, Prefs.clamp(j.optInt(Prefs.DIG_SIZE), 40, 100));
         if (j.has(Prefs.BATT_POS)) e.putInt(Prefs.BATT_POS, Prefs.clamp(j.optInt(Prefs.BATT_POS), 0, 3));
         if (j.has(Prefs.BATT_SIZE)) e.putInt(Prefs.BATT_SIZE, Prefs.clamp(j.optInt(Prefs.BATT_SIZE), 3, 15));
         String[] cols = {Prefs.TOD_MORN, Prefs.TOD_NOON, Prefs.TOD_EVE, Prefs.TOD_NIGHT};

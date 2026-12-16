@@ -28,12 +28,12 @@ input:disabled{opacity:.4}
 button{font:inherit;background:var(--acc);color:#06121f;border:0;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
 button.g{background:#252a34;color:var(--tx)}
 .btns{display:flex;gap:10px;flex-wrap:wrap;padding:10px 0}
-.pv{position:relative;overflow:hidden;touch-action:none;cursor:crosshair;margin:10px 0 6px;aspect-ratio:5/3;border-radius:8px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font:300 clamp(48px,18vw,110px) ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
+.pv{position:relative;overflow:hidden;touch-action:none;cursor:crosshair;margin:10px 0 6px;aspect-ratio:5/3;border-radius:8px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;padding:10px 0;font-variant-numeric:tabular-nums}
 .kv b{font-weight:400;color:var(--mut)}
 pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin:0 0 10px}
 #pvBar{position:absolute;left:0;bottom:0;height:2px}
-#pvLbl{position:absolute;transform:translate(-50%,-50%);font:700 16px system-ui,sans-serif;pointer-events:none;white-space:nowrap}
+#pvLbl{position:absolute;transform:translate(-50%,-50%);font:700 16px Roboto,"Droid Sans",Arial,sans-serif;line-height:1;pointer-events:none;white-space:nowrap}
 .meters{display:flex;gap:8px;align-items:flex-end;height:56px}
 .meters div{width:34px;height:100%;background:#0e1013;border:1px solid var(--line);border-radius:6px;position:relative;overflow:hidden}
 .meters i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--acc);transition:height .04s linear}
@@ -48,8 +48,11 @@ section.shut>*:not(h2){display:none}
 <header><h1>Desk Clock</h1><span id="ver"></span></header>
 
 <section><h2>Preview</h2>
-<div class="pv" id="pv"><span id="pvT">12:34</span><span id="pvLbl">PM</span><div id="pvBar"></div></div>
-<small style="color:var(--mut)">Changes show on the clock straight away. Tap or drag in the box to place AM / PM.</small>
+<div class="pv" id="pv"><canvas id="pvC" style="position:absolute;left:0;top:0;width:100%;height:100%"></canvas><span id="pvLbl">PM</span><div id="pvBar"></div></div>
+<small style="color:var(--mut)">Drawn the same as the phone. Drag the digits to move them; tap or drag anywhere else to place AM / PM.</small>
+<div class="r"><label for="digX">Digits across<small>Centre of the digits. 50 = middle, lower moves them left. You can also drag the digits in the preview</small></label><span class="v" id="digXV"></span><input type="range" id="digX" min="0" max="100"></div>
+<div class="r"><label for="digY">Digits down<small>50 = middle</small></label><span class="v" id="digYV"></span><input type="range" id="digY" min="0" max="100"></div>
+<div class="r"><label for="digSize">Digit size<small>% of the largest that fits. Make it smaller to leave room for AM / PM</small></label><span class="v" id="digSizeV"></span><input type="range" id="digSize" min="40" max="100"></div>
 <div style="height:8px"></div></section>
 
 <section><h2>Colours</h2>
@@ -145,7 +148,7 @@ section.shut>*:not(h2){display:none}
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","battOn","battPos","battSize"];
+var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","battOn","battPos","battSize","digX","digY","digSize"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -204,7 +207,8 @@ function labels(){
   } else pv.style.background=bg;
   ["glowAmCol","glowPmCol","glowStr"].forEach(function(k){$(k).disabled=!$("glow").checked});
   if(!$("h24").checked){h=h%12||12;}else{h=("0"+h).slice(-2);}
-  $("pvT").textContent=h+":"+m;
+  $("digXV").textContent=$("digX").value+"%";$("digYV").textContent=$("digY").value+"%";$("digSizeV").textContent=$("digSize").value+"%";
+  drawPv(d,dc);
   $("lblXV").textContent=$("lblX").value+"%";$("lblYV").textContent=$("lblY").value+"%";$("lblSizeV").textContent=$("lblSize").value+"%";
   var L=$("pvLbl"),on=$("ampm").checked&&!$("h24").checked;
   L.style.display=on?"block":"none";L.textContent=pm?"PM":"AM";L.style.color=dc;
@@ -213,6 +217,48 @@ function labels(){
   ["lblX","lblY","lblSize"].forEach(function(k){$(k).disabled=!on});
   ["autoMin","autoMax"].forEach(function(k){$(k).disabled=!$("autoOn").checked});
   ["chgStop","chgStart"].forEach(function(k){$(k).disabled=!$("chgOn").checked||!S.chgSupported});
+}
+// ---- Preview drawn exactly like the phone (same seven-segment shapes, sizes and positions) ----
+var DIGIT_H=1.85,GAP=0.22,COLON_W=0.45,SEG_T=0.19,SEG_GAP=0.025,MASK=[0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F],digBox=null;
+function drawPv(d,col){
+  var cv=$("pvC"),pv=$("pv"),W=pv.clientWidth,H=pv.clientHeight,r=window.devicePixelRatio||1;
+  if(!W||!H)return;
+  if(cv.width!==Math.round(W*r)||cv.height!==Math.round(H*r)){cv.width=Math.round(W*r);cv.height=Math.round(H*r)}
+  var c=cv.getContext("2d");c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,W,H);c.fillStyle=col;
+  var hh=d.getHours(),mm=d.getMinutes(),dg;
+  if($("h24").checked)dg=[Math.floor(hh/10),hh%10];else{var h12=hh%12||12;dg=[h12>=10?1:-1,h12%10]}
+  dg.push(Math.floor(mm/10),mm%10);
+  var colon=!$("blink").checked||d.getSeconds()%2===0;
+  var fullW=4+2*GAP+GAP+COLON_W+GAP;
+  var dw=Math.min(W*0.96/fullW,H*0.92/DIGIT_H)*parseInt($("digSize").value,10)/100,dh=dw*DIGIT_H;
+  var first=dg[0]===-1,shownW=(first?fullW-1-GAP:fullW)*dw;
+  var x=Math.max(0,Math.min(W-shownW,W*parseInt($("digX").value,10)/100-shownW/2));
+  var y=Math.max(0,Math.min(H-dh,H*parseInt($("digY").value,10)/100-dh/2));
+  digBox={x:x,y:y,w:shownW,h:dh};
+  for(var i=0;i<4;i++){
+    if(i===0&&first)continue;
+    digit(c,dg[i],x,y,dw,dh);x+=dw;
+    if(i===1){x+=dw*GAP;if(colon){var s=dw*SEG_T,cx=x+dw*COLON_W/2;c.fillRect(cx-s/2,y+dh*0.3-s/2,s,s);c.fillRect(cx-s/2,y+dh*0.7-s/2,s,s)}x+=dw*(COLON_W+GAP)}
+    else if(i<3)x+=dw*GAP;
+  }
+  if($("battOn").checked&&S.battPct>=0)battery(c,W,H,col);
+}
+function digit(c,v,ox,oy,dw,dh){
+  var m=v>=0?MASK[v]:0,th=dw*SEG_T,g=dw*SEG_GAP,mid=oy+dh/2;
+  for(var b=0;b<7;b++){if(!(m&(1<<b)))continue;
+    if(b===0)hs(c,ox,oy+th/2,dw,th,g);else if(b===1)vs(c,ox+dw-th/2,oy,mid,th,g);else if(b===2)vs(c,ox+dw-th/2,mid,oy+dh,th,g);
+    else if(b===3)hs(c,ox,oy+dh-th/2,dw,th,g);else if(b===4)vs(c,ox+th/2,mid,oy+dh,th,g);else if(b===5)vs(c,ox+th/2,oy,mid,th,g);else hs(c,ox,mid,dw,th,g)}
+}
+function hs(c,ox,cy,dw,t,g){var h=t/2,a=ox+h+g,b=ox+dw-h-g;c.beginPath();c.moveTo(a,cy);c.lineTo(a+h,cy-h);c.lineTo(b-h,cy-h);c.lineTo(b,cy);c.lineTo(b-h,cy+h);c.lineTo(a+h,cy+h);c.closePath();c.fill()}
+function vs(c,cx,y1,y2,t,g){var h=t/2,a=y1+h+g,b=y2-h-g;c.beginPath();c.moveTo(cx,a);c.lineTo(cx+h,a+h);c.lineTo(cx+h,b-h);c.lineTo(cx,b);c.lineTo(cx-h,b-h);c.lineTo(cx-h,a+h);c.closePath();c.fill()}
+function battery(c,W,H,col){
+  var bh=Math.max(6,H*parseInt($("battSize").value,10)/100),bw=bh*2,st=Math.max(1,bh*0.09),mg=H*0.03,pos=parseInt($("battPos").value,10);
+  c.font=(bh*0.95)+"px sans-serif";var txt=S.battPct+"%",tw=c.measureText(txt).width,gap=bh*0.35,nub=bw*0.07,tot=bw+nub+gap+tw;
+  var x0=(pos===1||pos===3)?W-mg-tot:mg,y0=pos>=2?H-mg-bh:mg;
+  c.save();c.globalAlpha=0.85;c.strokeStyle=col;c.lineWidth=st;c.strokeRect(x0+st/2,y0+st/2,bw-st,bh-st);
+  c.fillRect(x0+bw,y0+bh*0.3,nub,bh*0.4);var inn=st*1.8;
+  c.globalAlpha=0.47;c.fillRect(x0+inn,y0+inn,(bw-2*inn)*Math.max(0,Math.min(100,S.battPct))/100,bh-2*inn);
+  c.globalAlpha=0.85;c.textBaseline="middle";c.fillText(txt,x0+bw+nub+gap,y0+bh/2);c.restore();
 }
 function collect(){var o={};ids.forEach(function(k){var e=$(k);o[k]=e.type==="checkbox"?e.checked:((e.type==="range"||e.tagName==="SELECT")?parseInt(e.value,10):e.value)});return o}
 function changed(){
@@ -252,13 +298,20 @@ function upload(){var f=$("apk").files[0];if(!f){toast("Choose an APK file first
 function savePass(){var p=$("newPass").value,c=$("clearPass").checked;
   if(!p&&!c){toast("Type a new password first");return}
   api("/api/save",{newPass:p,clearPass:c}).then(function(){toast(c?"Password removed":"Password saved - the browser will ask for it");$("newPass").value="";$("clearPass").checked=false;setTimeout(function(){location.reload()},1200)})}
-(function(){var pv=$("pv"),down=false;
+(function(){var pv=$("pv"),mode=null,sx=0,sy=0,dx0=0,dy0=0;
   function place(ev){var r=pv.getBoundingClientRect();
     $("lblX").value=Math.round(Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width))*100);
     $("lblY").value=Math.round(Math.max(0,Math.min(1,(ev.clientY-r.top)/r.height))*100);changed()}
-  pv.addEventListener("pointerdown",function(ev){if(!$("ampm").checked||$("h24").checked){toast("Turn on Show AM / PM (12-hour) first");return}down=true;pv.setPointerCapture(ev.pointerId);place(ev)});
-  pv.addEventListener("pointermove",function(ev){if(down)place(ev)});
-  pv.addEventListener("pointerup",function(){down=false});
+  function moveDigits(ev){var r=pv.getBoundingClientRect();
+    $("digX").value=Math.round(Math.max(0,Math.min(100,dx0+(ev.clientX-sx)/r.width*100)));
+    $("digY").value=Math.round(Math.max(0,Math.min(100,dy0+(ev.clientY-sy)/r.height*100)));changed()}
+  // Drag the digits to move them; tap or drag anywhere else to place AM / PM.
+  pv.addEventListener("pointerdown",function(ev){var r=pv.getBoundingClientRect(),px=ev.clientX-r.left,py=ev.clientY-r.top;
+    if(digBox&&px>=digBox.x&&px<=digBox.x+digBox.w&&py>=digBox.y&&py<=digBox.y+digBox.h){mode="dig";sx=ev.clientX;sy=ev.clientY;dx0=parseInt($("digX").value,10);dy0=parseInt($("digY").value,10)}
+    else{if(!$("ampm").checked||$("h24").checked){toast("Drag the digits to move them. Turn on Show AM / PM (12-hour) to place it");return}mode="lbl";place(ev)}
+    pv.setPointerCapture(ev.pointerId)});
+  pv.addEventListener("pointermove",function(ev){if(mode==="dig")moveDigits(ev);else if(mode==="lbl")place(ev)});
+  pv.addEventListener("pointerup",function(){mode=null});
   window.addEventListener("resize",labels);})();
 ids.forEach(function(k){var e=$(k);e.addEventListener(e.type==="range"?"input":"change",changed)});
 api("/api/state").then(function(s){fill(s,true);stream()});

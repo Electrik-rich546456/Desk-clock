@@ -170,6 +170,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
         clock.setColours(prefs.digitColourNow(Calendar.getInstance()), prefs.bgCol);
         clock.setGlow(prefs.glow, prefs.glowAmCol, prefs.glowPmCol, prefs.glowStr);
         clock.setLabel(prefs.lblX, prefs.lblY, prefs.lblSize);
+        clock.setDigitLayout(prefs.digX, prefs.digY, prefs.digSize);
         clock.setEffects(prefs.fade, prefs.secBar, prefs.secBarH, prefs.ambient, prefs.ambientStr);
         clock.setMusic(prefs.music, prefs.musicKnock, prefs.musicPulse, prefs.musicStyle);
         clock.setBatteryGauge(prefs.battOn, prefs.battPos, prefs.battSize);

@@ -61,6 +61,9 @@ public final class Prefs {
     public static final String BATT_ON = "battOn";        // battery gauge on the clock screen
     public static final String BATT_POS = "battPos";      // its corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right
     public static final String BATT_SIZE = "battSize";    // its height, % of screen height
+    public static final String DIG_X = "digX";            // digit block centre, % across the screen (50 = middle)
+    public static final String DIG_Y = "digY";            // digit block centre, % down the screen
+    public static final String DIG_SIZE = "digSize";      // digit size, % of the largest that fits
     public static final String[] BATT_POS_NAMES = {"Top left", "Top right", "Bottom left", "Bottom right"};
 
     public static final int WEB_PORT = 8080;
@@ -83,6 +86,7 @@ public final class Prefs {
     public final int chgStop, chgStart;
     public final boolean battOn;
     public final int battPos, battSize;
+    public final int digX, digY, digSize;
 
     private Prefs(Context c, SharedPreferences p) {
         digitCol = p.getInt(DIGIT_COL, 0xFFFFFFFF);
@@ -137,6 +141,9 @@ public final class Prefs {
         battOn = p.getBoolean(BATT_ON, true);
         battPos = clamp(p.getInt(BATT_POS, 0), 0, 3);
         battSize = clamp(p.getInt(BATT_SIZE, 6), 3, 15);
+        digX = clamp(p.getInt(DIG_X, 50), 0, 100);
+        digY = clamp(p.getInt(DIG_Y, 50), 0, 100);
+        digSize = clamp(p.getInt(DIG_SIZE, 100), 40, 100);
     }
 
     public static int clamp(int v, int lo, int hi) {

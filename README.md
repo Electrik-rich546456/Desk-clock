@@ -12,6 +12,7 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
   - Small shift every minute to stop AMOLED burn-in
   - Automatic brightness on or off, darkest and brightest levels, **Set dark now** / **Set bright now** calibration, manual brightness
   - Power saving on start, or **Apply power saving now** with a report of what worked
+- **Digit position and size:** move the whole number block across or up/down and make it smaller, e.g. to leave room for AM / PM. On the web page you can drag the digits in the preview, which is drawn exactly like the phone (same seven-segment shapes, sizes and positions), so what you see there is what the clock shows.
 - **Battery gauge** on the clock face: a small battery with its % in a corner of your choice, in the digit colour. A lightning bolt inside means charging; two bars mean the charge limit is holding.
 - **Battery & phone** details on both settings screens, updated live: level, cell voltage (`voltage_now`), the fuel gauge's resting voltage where the kernel shows it, state (charging, held by the charge limit, on battery), power source, health, battery and CPU temperature, charge-limit status and the web address.
 - Both settings screens fold up: tap a card's title to open or close it, and which ones are open is remembered. On the phone, colour pickers stay folded until you tap them.

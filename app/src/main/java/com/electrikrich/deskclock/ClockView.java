@@ -61,6 +61,9 @@ public class ClockView extends View {
     // AM/PM label
     private int lblX = 88, lblY = 88, lblSize = 12;
 
+    // digit block: centre (% of the screen) and size (% of the largest that fits)
+    private int digX = 50, digY = 50, digSize = 100;
+
     // battery gauge
     private boolean battOn = false;
     private int battPos = 0, battSize = 6;
@@ -314,6 +317,25 @@ public class ClockView extends View {
         }
     }
 
+    /** Where the digits sit and how big they are. Centre in % of the screen, size in % of the largest that fits. */
+    public void setDigitLayout(int xPct, int yPct, int sizePct) {
+        if (xPct != digX || yPct != digY || sizePct != digSize) {
+            digX = xPct;
+            digY = yPct;
+            digSize = sizePct;
+            invalidate();
+        }
+    }
+
+    /** Places a block of size bw x bh centred on the chosen % position, kept fully on screen. */
+    private float placeX(float w, float bw) {
+        return Math.max(0f, Math.min(w - bw, w * digX / 100f - bw / 2f));
+    }
+
+    private float placeY(float h, float bh) {
+        return Math.max(0f, Math.min(h - bh, h * digY / 100f - bh / 2f));
+    }
+
     /** Battery gauge: on/off, corner (0 TL, 1 TR, 2 BL, 3 BR) and height in % of the screen. */
     public void setBatteryGauge(boolean on, int corner, int sizePct) {
         if (on != battOn || corner != battPos || sizePct != battSize) {
@@ -425,14 +447,14 @@ public class ClockView extends View {
         // Width of "88:88" in digit widths: 4 digits + gaps + colon area.
         float fullW = 4f + 2f * GAP + GAP + COLON_W + GAP;
         // Digit size stays the same whether or not the first digit is blank, so it never jumps.
-        float dw = Math.min(w * 0.96f / fullW, h * 0.92f / DIGIT_H);
+        float dw = Math.min(w * 0.96f / fullW, h * 0.92f / DIGIT_H) * digSize / 100f;
         float dh = dw * DIGIT_H;
-        float y = (h - dh) / 2f;
+        float y = placeY(h, dh);
 
         // 12-hour times like " 4:55" have a blank first digit: centre only what's visible.
         boolean firstBlank = digits[0] == -1 && fadeDone(0);
         float shownW = firstBlank ? fullW - 1f - GAP : fullW;
-        float x = (w - shownW * dw) / 2f;
+        float x = placeX(w, shownW * dw);
 
         boolean anim = false;
         for (int i = 0; i < 4; i++) {
@@ -457,29 +479,30 @@ public class ClockView extends View {
     /** "12" above "34", colon dots between the rows. Returns true while a fade is running. */
     private boolean drawPortrait(Canvas canvas, float w, float h) {
         float rowW = 2f + GAP;
-        float dw = Math.min(w * 0.88f / rowW, h * 0.9f / (2f * DIGIT_H + ROW_GAP));
+        float dw = Math.min(w * 0.88f / rowW, h * 0.9f / (2f * DIGIT_H + ROW_GAP)) * digSize / 100f;
         float dh = dw * DIGIT_H;
-        float top = (h - (2f * dh + ROW_GAP * dw)) / 2f;
+        float top = placeY(h, 2f * dh + ROW_GAP * dw);
         float y2 = top + dh + ROW_GAP * dw;
+        float left = placeX(w, rowW * dw), mid = left + rowW * dw / 2f;
 
         boolean anim = false;
         // hours row (centre a single digit when the first one is blank)
         boolean firstBlank = digits[0] == -1 && fadeDone(0);
-        float x = firstBlank ? (w - dw) / 2f : (w - rowW * dw) / 2f;
+        float x = firstBlank ? mid - dw / 2f : left;
         if (!firstBlank) {
             anim |= drawDigit(canvas, 0, x, top, dw, dh);
             x += dw * (1f + GAP);
         }
         anim |= drawDigit(canvas, 1, x, top, dw, dh);
         // minutes row
-        x = (w - rowW * dw) / 2f;
+        x = left;
         anim |= drawDigit(canvas, 2, x, y2, dw, dh);
         anim |= drawDigit(canvas, 3, x + dw * (1f + GAP), y2, dw, dh);
         // colon, turned on its side between the rows
         if (colonOn) {
             float s = dw * SEG_T, cy = top + dh + ROW_GAP * dw / 2f;
-            square(canvas, w / 2f - dw * 0.35f, cy, s);
-            square(canvas, w / 2f + dw * 0.35f, cy, s);
+            square(canvas, mid - dw * 0.35f, cy, s);
+            square(canvas, mid + dw * 0.35f, cy, s);
         }
         return anim;
     }
