@@ -167,7 +167,7 @@ final class AudioReactor {
             long netPos = 0;
             float carry = 0f;
             String base = "Listening";
-            int peak = 0;                         // loudest sample this second, for the "input" level
+            int inPeak = 0;                       // loudest sample this second, for the "input" level
             if (net) {
                 netPos = netTotal;
                 status = "Listening (Wi-Fi from the PC, " + (RATE / 1000) + " kHz)";
@@ -225,9 +225,9 @@ final class AudioReactor {
                 if (now >= nextCheck) {
                     nextCheck = now + 1000;
                     // show how loud the incoming sound is, so a silent feed is obvious
-                    String lvl = peak == 0 ? "silent" : String.format(java.util.Locale.UK, "%.0f dB", 20 * Math.log10(peak / 32768.0));
+                    String lvl = inPeak == 0 ? "silent" : String.format(java.util.Locale.UK, "%.0f dB", 20 * Math.log10(inPeak / 32768.0));
                     status = base + " - input " + lvl;
-                    peak = 0;
+                    inPeak = 0;
                     jack = jackMic();
                     if (!captureKey().equals(key)) return null;
                 }
@@ -266,7 +266,7 @@ final class AudioReactor {
                     }
                     if (got < HOP) continue;
                 }
-                for (int i = 0; i < HOP; i++) { int a = Math.abs((int) hop[i]); if (a > peak) peak = a; }
+                for (int i = 0; i < HOP; i++) { int a = Math.abs((int) hop[i]); if (a > inPeak) inPeak = a; }
                 if (HOP < N) System.arraycopy(pcm, HOP, pcm, 0, N - HOP);
                 System.arraycopy(hop, 0, pcm, N - HOP, HOP);
 
