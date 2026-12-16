@@ -48,6 +48,20 @@ public final class ChargeLimiter {
         }
         if (pct < 0) return;
 
+        // The driver's switch goes back to 0 on every reboot, but "paused" is remembered.
+        // If they disagree, put the hold back on so the app and the charger match again.
+        if (paused && pct > p.chgStart) {
+            String now = readSwitch();
+            if (now != null && !now.equals(HOLD)) {
+                if (write(HOLD)) {
+                    Live.chargeNote = "Holding at " + pct + "% (charging off until " + p.chgStart + "%) - hold re-applied";
+                } else {
+                    Live.chargeNote = "Couldn't switch charging off - root refused?";
+                }
+                return;
+            }
+        }
+
         if (!paused && pct >= p.chgStop) {
             if (write(HOLD)) {
                 sp.edit().putBoolean(Prefs.CHG_PAUSED, true).apply();
@@ -62,8 +76,34 @@ public final class ChargeLimiter {
             }
         } else {
             Live.chargeNote = paused
-                    ? "Holding (charging off until " + p.chgStart + "%)"
+                    ? "Holding at " + pct + "% (charging off until " + p.chgStart + "%)"
                     : "Charging to " + p.chgStop + "%";
+        }
+    }
+
+    /** Current value of the switch ("0", "3", ...), or null if it can't be read. */
+    private static String readSwitch() {
+        java.io.BufferedReader r = null;
+        try {
+            r = new java.io.BufferedReader(new java.io.FileReader(SWITCH));
+            String v = r.readLine();
+            return v == null ? null : v.trim();
+        } catch (Exception e) {
+            // Not readable without root on some ROMs: ask su.
+        } finally {
+            if (r != null) try { r.close(); } catch (Exception ignored) { }
+        }
+        Process proc = null;
+        try {
+            proc = Runtime.getRuntime().exec(new String[] { "su", "-c", "cat " + SWITCH });
+            java.io.BufferedReader o = new java.io.BufferedReader(new java.io.InputStreamReader(proc.getInputStream()));
+            String v = o.readLine();
+            proc.waitFor();
+            return v == null ? null : v.trim();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (proc != null) proc.destroy();
         }
     }
 
