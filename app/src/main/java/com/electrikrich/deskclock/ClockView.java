@@ -83,7 +83,7 @@ public class ClockView extends View {
     /** One digit's springs. Positions: x/y in px, z/q as fractions, rx/ry/rz in degrees. */
     private static final class Body {
         final float[] pos = new float[7], vel = new float[7];
-        float k, d;                          // this digit's own spring stiffness and damping
+        float kr, dr;                        // where this digit sits between the softest/stiffest and bounciest/calmest
         long pendingAt;                      // a kick waiting to land (for staggered and ripple hits)
         final float[] pending = new float[7];
         static final int X = 0, Y = 1, Z = 2, Q = 3, RX = 4, RY = 5, RZ = 6;
@@ -107,15 +107,15 @@ public class ClockView extends View {
             if (!musicOn) return;
             boolean active = AudioReactor.music || moving();
             if (active) invalidate();
-            postDelayed(this, active ? 33 : 100);   // ~30 fps while music plays, otherwise idle checks
+            postDelayed(this, active ? Math.max(15, Math.round(1000f / Tune.v(Tune.FPS))) : 100);   // ~30 fps while music plays, otherwise idle checks
         }
     };
 
     {
         for (int i = 0; i < 4; i++) {
             body[i] = new Body();
-            body[i].k = 120f + rnd.nextFloat() * 90f;    // 120..210: some digits snappier than others
-            body[i].d = 6f + rnd.nextFloat() * 6f;       // 6..12: some wobble longer
+            body[i].kr = rnd.nextFloat();                // some digits snappier than others
+            body[i].dr = rnd.nextFloat();                // some wobble longer
         }
     }
 
@@ -175,6 +175,14 @@ public class ClockView extends View {
         Body bd = body[i];
         if (bd.pendingAt != 0) apply(bd);             // don't lose an earlier one
         System.arraycopy(v, 0, bd.pending, 0, 7);
+        bd.pendingAt = now + Math.max(1, Math.round(delayMs * Tune.v(Tune.STAGGER) / 100f));
+    }
+
+    /** As kick(), but the delay is exact (not scaled by the stagger setting). */
+    private void kickAt(int i, long now, long delayMs, float... v) {
+        Body bd = body[i];
+        if (bd.pendingAt != 0) apply(bd);
+        System.arraycopy(v, 0, bd.pending, 0, 7);
         bd.pendingAt = now + Math.max(1, delayMs);
     }
 
@@ -213,7 +221,7 @@ public class ClockView extends View {
                 break;
             case STYLE_RIPPLE:                        // the hit rolls across, left to right
                 for (int i = 0; i < 4; i++)
-                    kick(i, now, 1 + i * 65L, 0, -px * r(2.6f, 3.2f), s * 0.8f, 0, s * r(80, 140), 0, 0);
+                    kickAt(i, now, 1 + Math.round(i * Tune.v(Tune.RIPPLE_STEP)), 0, -px * r(2.6f, 3.2f), s * 0.8f, 0, s * r(80, 140), 0, 0);
                 break;
             case STYLE_TUMBLE:                        // flip and rock in 3D
                 for (int i = 0; i < 4; i++) {
@@ -229,23 +237,23 @@ public class ClockView extends View {
         long now = SystemClock.uptimeMillis();
         float dt = lastFrame == 0 ? 0.033f : Math.min(0.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
-        float rise = 1f - (float) Math.pow(1f - 0.75f, dt * 30f);
-        float fall = 1f - (float) Math.pow(1f - 0.18f, dt * 30f);
+        float rise = 1f - (float) Math.pow(1f - Math.min(0.999f, Tune.v(Tune.GLOW_RISE)), dt * 30f);
+        float fall = 1f - (float) Math.pow(1f - Math.min(0.999f, Tune.v(Tune.GLOW_FALL)), dt * 30f);
         float s = moveStr / 50f;
 
         // A hit: the bass level jumps up clearly above its recent average (works for all three
         // analysis methods, whose levels have different sizes).
         float hit = AudioReactor.hitBass;
-        hitAvg += (hit - hitAvg) * Math.min(1f, dt * 2f);                   // ~0.5 s average
-        boolean isHit = AudioReactor.music && hit > 0.25f && hit > prevHit * 1.3f
-                && hit > hitAvg * 1.5f && now - lastKick > 110;
+        hitAvg += (hit - hitAvg) * Math.min(1f, dt / Tune.v(Tune.HIT_AVG_TIME));   // ~0.5 s average
+        boolean isHit = AudioReactor.music && hit > Tune.v(Tune.HIT_MIN) && hit > prevHit * Tune.v(Tune.HIT_JUMP)
+                && hit > hitAvg * Tune.v(Tune.HIT_OVER_AVG) && now - lastKick > Tune.v(Tune.HIT_GAP);
         prevHit = hit;
         if (isHit) {
             lastKick = now;
             int style = musicStyle;
             if (style == STYLE_AUTO) {
                 // automatic: switch to another mode every ~30 s, always on a hit
-                if (now - autoSince > 30000) {
+                if (now - autoSince > Tune.v(Tune.AUTO_EVERY) * 1000f) {
                     int next;
                     do { next = rnd.nextInt(STYLE_AUTO); } while (next == autoStyle);
                     autoStyle = next;
@@ -257,20 +265,24 @@ public class ClockView extends View {
         }
 
         // springs: every axis pulls back home, each digit with its own stiffness and damping
+        float kLo = Tune.v(Tune.STIFF_LO), kHi = Tune.v(Tune.STIFF_HI), dLo = Tune.v(Tune.DAMP_LO), dHi = Tune.v(Tune.DAMP_HI);
+        float zMax = Tune.v(Tune.ZOOM_MAX), qMax = Tune.v(Tune.SQUASH_MAX);
         for (Body bd : body) {
             if (bd.pendingAt != 0 && now >= bd.pendingAt) apply(bd);
+            float k = kLo + bd.kr * (kHi - kLo), d = dLo + bd.dr * (dHi - dLo);
             for (int j = 0; j < 7; j++) {
-                bd.vel[j] += (-bd.k * bd.pos[j] - bd.d * bd.vel[j]) * dt;
+                bd.vel[j] += (-k * bd.pos[j] - d * bd.vel[j]) * dt;
                 bd.pos[j] += bd.vel[j] * dt;
             }
-            bd.pos[Body.Z] = Math.max(-0.5f, Math.min(1.2f, bd.pos[Body.Z]));
-            bd.pos[Body.Q] = Math.max(-0.45f, Math.min(0.45f, bd.pos[Body.Q]));
+            bd.pos[Body.Z] = Math.max(-0.5f, Math.min(zMax, bd.pos[Body.Z]));
+            bd.pos[Body.Q] = Math.max(-qMax, Math.min(qMax, bd.pos[Body.Q]));
         }
         // whole clock swells a little with the smoothed bass
-        float sw = 1f + 0.05f * s * Math.min(1.2f, AudioReactor.smBass);
+        float sw = 1f + Tune.v(Tune.SWELL) / 100f * s * Math.min(1.2f, AudioReactor.smBass);
         swell = follow(swell, sw, rise * 0.6f, fall * 0.6f);
         // background glows with the smoothed mids and treble
-        float pl = 0.6f * AudioReactor.smMid + 0.4f * AudioReactor.smTreb;
+        float gm = Tune.v(Tune.GLOW_MID) / 100f;
+        float pl = gm * AudioReactor.smMid + (1f - gm) * AudioReactor.smTreb;
         pulseLevel = follow(pulseLevel, Math.min(1f, pl), rise, fall);
     }
 

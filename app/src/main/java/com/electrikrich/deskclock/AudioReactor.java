@@ -25,10 +25,6 @@ import android.media.MediaRecorder;
  */
 final class AudioReactor {
 
-    private static final int RATE = 22050;
-    private static final int N = 512;                  // FFT size: ~23 ms window
-    private static final int HOP = 256;                // new values every ~11.6 ms
-
     /** 0 = projectM / Milkdrop, 1 = scottlawsonbc/audio-reactive-led-strip, 2 = mix (projectM hits, LED-strip glow). */
     static volatile int method = 0;
 
@@ -37,15 +33,19 @@ final class AudioReactor {
     static volatile float smBass, smMid, smTreb;             // smoothed (swell and background glow)
     static volatile boolean music;                           // clearly above the room's noise
     static volatile String status = "Off";
+    /** A lead with a microphone contact is in the headset jack, so sound comes from there. */
+    static volatile boolean jack;
 
     private static Thread thread;
     private static volatile boolean running;
     private static volatile int sensitivity = 50;
+    private static android.content.Context app;
 
     private AudioReactor() { }
 
-    static synchronized void start(int sens) {
+    static synchronized void start(android.content.Context c, int sens) {
         sensitivity = sens;
+        app = c.getApplicationContext();
         if (running) return;
         running = true;
         thread = new Thread(new Runnable() {
@@ -73,10 +73,11 @@ final class AudioReactor {
         return Math.max(0, Math.min(100, Math.round(v / 1.5f * 100f)));
     }
 
-    /** projectM level (1.0 = usual) -> how far above usual, squared for contrast. */
+    /** projectM level (1.0 = usual) -> how far above usual, raised to a power for contrast. */
     static float kick(float rel, float from) {
-        float v = Math.max(0f, Math.min(1.5f, (rel - from) / 0.8f));
-        return v * v;
+        float v = Math.max(0f, Math.min(Tune.v(Tune.KICK_MAX), (rel - from) / Tune.v(Tune.KICK_SCALE)));
+        float pw = Tune.v(Tune.KICK_POW);
+        return pw == 2f ? v * v : (float) Math.pow(v, pw);
     }
 
     /** Exponential smoothing with separate rise and fall rates (audio-reactive-led-strip's ExpFilter). */
@@ -87,25 +88,25 @@ final class AudioReactor {
 
     /** That project's per-frame rates are for 60 fps; convert to our step rate. */
     private static float at60(float alpha, float dt) {
-        return 1f - (float) Math.pow(1f - alpha, dt * 60f);
+        return 1f - (float) Math.pow(1f - Math.min(0.99999f, alpha), dt * 60f);
     }
 
-    /** One band, worked out exactly like projectM's Loudness class. */
+    /** One band, worked out exactly like projectM's Loudness class (rates adjustable). */
     private static final class Band {
         float current, average, longAverage, rel = 1f, att = 1f, noise = -1f;
         int frames;
 
         void update(float value, float dt) {
             current = value;
-            float rate = perStep(current > average ? 0.2f : 0.5f, dt);
+            float rate = perStep(current > average ? Tune.v(Tune.PM_RISE) : Tune.v(Tune.PM_FALL), dt);
             average = average * rate + current * (1f - rate);
-            rate = perStep(frames < 50 ? 0.9f : 0.992f, dt);
+            rate = perStep(frames < Tune.iv(Tune.PM_WARM_FRAMES) ? Tune.v(Tune.PM_WARM) : Tune.v(Tune.PM_LONG), dt);
             longAverage = longAverage * rate + current * (1f - rate);
             frames++;
             rel = Math.abs(longAverage) < 1e-9f ? 1f : current / longAverage;
             att = Math.abs(longAverage) < 1e-9f ? 1f : average / longAverage;
-            // background noise: drops to a quieter level at once, creeps up slowly (~doubles in 80 s)
-            noise = (noise < 0 || value < noise) ? value : noise * (1f + 0.0087f * dt);
+            // background noise: drops to a quieter level at once, creeps up slowly (default ~doubles in 80 s)
+            noise = (noise < 0 || value < noise) ? value : noise * (1f + Tune.v(Tune.NOISE_CREEP) / 100f * dt);
         }
 
         /** projectM's rates are per frame at 30 fps; convert to our step length. */
@@ -115,49 +116,103 @@ final class AudioReactor {
     }
 
     private static void loop() {
+        try {
+            while (running) {
+                String err = capture();
+                if (err != null) { status = err; break; }
+            }
+        } catch (Throwable e) {
+            status = "Microphone error: " + e.getClass().getSimpleName();
+        } finally {
+            running = false;
+            reset();
+            if (status.startsWith("Listening")) status = "Off";
+        }
+    }
+
+    /** Is a lead with a microphone contact in the headset jack? (sticky broadcast, no receiver kept) */
+    private static boolean jackMic() {
+        try {
+            android.content.Intent i = app.registerReceiver(null,
+                    new android.content.IntentFilter(android.content.Intent.ACTION_HEADSET_PLUG));
+            return i != null && i.getIntExtra("state", 0) == 1 && i.getIntExtra("microphone", 0) == 1;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** The capture settings that need the microphone reopened. */
+    private static String captureKey() {
+        return Tune.iv(Tune.FFT) + "," + Tune.iv(Tune.HOP) + "," + Tune.iv(Tune.RATE) + "," + Tune.iv(Tune.SOURCE)
+                + "," + Tune.iv(Tune.WINDOW) + "," + Tune.iv(Tune.PHONE_FX) + "," + jack;
+    }
+
+    /**
+     * Opens the microphone with the current capture settings and analyses until it stops or a
+     * capture setting changes. Returns null to be called again, or a status message to give up.
+     */
+    private static String capture() {
         AudioRecord rec = null;
         try {
+            jack = jackMic();
+            final String key = captureKey();
+            final int N = Tune.FFT_SIZES[Math.max(0, Math.min(3, Tune.iv(Tune.FFT)))];
+            final int HOP = Tune.iv(Tune.HOP) == 0 ? N / 4 : Tune.iv(Tune.HOP) == 2 ? N : N / 2;
+            final int RATE = Tune.RATES[Math.max(0, Math.min(4, Tune.iv(Tune.RATE)))];
+            final int src = Tune.SOURCES[Math.max(0, Math.min(3, Tune.iv(Tune.SOURCE)))];
+
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            // VOICE_RECOGNITION skips the call-style auto-volume and noise reduction of the MIC source.
-            rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, HOP * 2 * 2));
+            if (min <= 0) return "This phone can't record at " + RATE + " Hz - pick another sample rate";
+            int buf = Math.max(min, HOP * 2 * 2);
+            rec = new AudioRecord(src, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, buf);
             if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
                 rec.release();
                 rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT, Math.max(min, HOP * 2 * 2));
+                        AudioFormat.ENCODING_PCM_16BIT, buf);
             }
             if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
-                status = "Microphone not available";
-                running = false;
-                return;
+                rec.release();
+                rec = null;
+                return "Microphone not available";
             }
-            String fx = disableEffects(rec.getAudioSessionId());
+            String fx = Tune.iv(Tune.PHONE_FX) == 0 ? disableEffects(rec.getAudioSessionId()) : ", phone processing left on";
             rec.startRecording();
-            status = "Listening" + fx;
+            status = "Listening" + (jack ? " (headset jack)" : " (phone mic)") + fx;
 
             short[] pcm = new short[N];        // sliding window: newest HOP samples at the end
             short[] hop = new short[HOP];
             float[] re = new float[N], im = new float[N], win = new float[N];
-            for (int i = 0; i < N; i++) win[i] = (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)));  // Hann
-            final float dt = HOP / (float) RATE;
-            Band b = new Band(), m = new Band(), t = new Band();
-            int quietSteps = 0;
-
-            // audio-reactive-led-strip: 24 log-spaced bands, 200 Hz - 10 kHz (it uses a mel filterbank,
-            // 200 Hz - 12 kHz; 10 kHz is near the top our 22 kHz sample rate can give)
-            final int NB = 24;
-            int[] bandLo = new int[NB], bandHi = new int[NB];
-            for (int i = 0; i < NB; i++) {
-                double f0 = 200 * Math.pow(10000.0 / 200, i / (double) NB), f1 = 200 * Math.pow(10000.0 / 200, (i + 1) / (double) NB);
-                bandLo[i] = (int) Math.round(f0 * N / RATE);
-                bandHi[i] = Math.max(bandLo[i], (int) Math.round(f1 * N / RATE) - 1);
+            int wt = Tune.iv(Tune.WINDOW);
+            for (int i = 0; i < N; i++) {
+                double x = 2 * Math.PI * i / (N - 1);
+                win[i] = (float) (wt == 0 ? 0.5 - 0.5 * Math.cos(x)                                  // Hann
+                        : wt == 1 ? 0.54 - 0.46 * Math.cos(x)                                         // Hamming
+                        : wt == 2 ? 0.42 - 0.5 * Math.cos(x) + 0.08 * Math.cos(2 * x)                 // Blackman
+                        : 1.0);
             }
-            float[] mel = new float[NB], melSm = new float[NB], bandGain = new float[NB];
-            java.util.Arrays.fill(bandGain, 1e-12f);
+            final float dt = HOP / (float) RATE;
+            final float nyq = RATE / 2f;
+            Band b = new Band(), m = new Band(), t = new Band();
+            float quietFor = 0f;
+            long nextCheck = android.os.SystemClock.uptimeMillis() + 1000;
+
+            // audio-reactive-led-strip: log-spaced bands (it uses a mel filterbank, 200 Hz - 12 kHz)
+            String ledKey = "";
+            int NB = 0;
+            int[] bandLo = null, bandHi = null;
+            float[] mel = null, melSm = null, bandGain = null;
             float melGain = 1e-6f, melNoise = -1f;
             float sB = 0f, sM = 0f, sT = 0f;               // slower smoothing for swell / glow (LED method)
 
             while (running) {
+                // a capture setting changed, or a lead went in / came out of the jack: reopen
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now >= nextCheck) {
+                    nextCheck = now + 1000;
+                    jack = jackMic();
+                    if (!captureKey().equals(key)) return null;
+                }
+
                 int got = 0;
                 while (got < HOP && running) {
                     int n = rec.read(hop, got, HOP - got);
@@ -165,27 +220,43 @@ final class AudioReactor {
                     got += n;
                 }
                 if (got < HOP) continue;
-                System.arraycopy(pcm, HOP, pcm, 0, N - HOP);
+                if (HOP < N) System.arraycopy(pcm, HOP, pcm, 0, N - HOP);
                 System.arraycopy(hop, 0, pcm, N - HOP, HOP);
 
                 for (int i = 0; i < N; i++) { re[i] = pcm[i] / 32768f * win[i]; im[i] = 0f; }
                 fft(re, im);
 
-                // Band sums (projectM sums spectrum bins). "Bass" starts at 80 Hz: like
-                // audio-reactive-led-strip (which ignores <200 Hz for microphones), a phone mic hears
-                // little below that, but it does hear the punch of a kick drum up to ~400 Hz.
-                b.update(sum(re, im, 80, 400), dt);
-                m.update(sum(re, im, 400, 2500), dt);
-                t.update(sum(re, im, 2500, 8000), dt);
+                // Band sums (projectM sums spectrum bins). Edges are adjustable; defaults 80/400/2500/8000 Hz
+                float f0 = Tune.v(Tune.BASS_LO), f1 = Math.max(f0 + 10, Tune.v(Tune.BASS_HI));
+                float f2 = Math.max(f1 + 10, Tune.v(Tune.MID_HI)), f3 = Math.min(nyq, Math.max(f2 + 10, Tune.v(Tune.TREB_HI)));
+                b.update(sum(re, im, f0, f1, N, RATE), dt);
+                m.update(sum(re, im, f1, f2, N, RATE), dt);
+                t.update(sum(re, im, f2, f3, N, RATE), dt);
 
                 // Music present? At least one band clearly above its own background noise.
-                // Sensitivity 1..100 sets how far above (6x .. 1.5x).
-                float margin = 6f - sensitivity * 0.045f;
+                // Sensitivity 1..100 sets how far above (gateMax .. gateMin times, default 6x .. 1.5x).
+                float gMax = Tune.v(Tune.GATE_MAX), gMin = Tune.v(Tune.GATE_MIN);
+                float margin = gMax + (gMin - gMax) * (sensitivity - 1) / 99f;
                 boolean loud = b.current > b.noise * margin || m.current > m.noise * margin || t.current > t.noise * margin;
-                quietSteps = loud ? 0 : quietSteps + 1;
-                boolean on = quietSteps < 40;   // hold ~0.5 s so gaps between notes don't flicker
+                quietFor = loud ? 0f : quietFor + dt;
+                boolean on = quietFor < Tune.v(Tune.QUIET_HOLD);   // hold so gaps between notes don't flicker
 
                 // ---- audio-reactive-led-strip pipeline (always run, so switching is instant) ----
+                float lo = Tune.v(Tune.LED_LO), hi = Math.min(nyq, Math.max(lo * 1.5f, Tune.v(Tune.LED_HI)));
+                int nb = Math.max(3, Tune.iv(Tune.LED_BANDS));
+                String lk = lo + "," + hi + "," + nb;
+                if (!lk.equals(ledKey)) {
+                    ledKey = lk;
+                    NB = nb;
+                    bandLo = new int[NB]; bandHi = new int[NB];
+                    for (int i = 0; i < NB; i++) {
+                        double a0 = lo * Math.pow(hi / lo, i / (double) NB), a1 = lo * Math.pow(hi / lo, (i + 1) / (double) NB);
+                        bandLo[i] = Math.max(1, (int) Math.round(a0 * N / RATE));
+                        bandHi[i] = Math.min(N / 2 - 1, Math.max(bandLo[i], (int) Math.round(a1 * N / RATE) - 1));
+                    }
+                    mel = new float[NB]; melSm = new float[NB]; bandGain = new float[NB];
+                    java.util.Arrays.fill(bandGain, 1e-12f);
+                }
                 for (int i = 0; i < NB; i++) {
                     double sum = 0;
                     for (int k = bandLo[i]; k <= bandHi[i]; k++) sum += Math.sqrt(re[k] * re[k] + im[k] * im[k]);
@@ -198,55 +269,59 @@ final class AudioReactor {
                     float g = 0.5f * mel[i] + 0.25f * mel[Math.max(0, i - 1)] + 0.25f * mel[Math.min(NB - 1, i + 1)];
                     if (g > peak) peak = g;
                 }
-                melNoise = (melNoise < 0 || peak < melNoise) ? peak : melNoise * (1f + 0.0087f * dt);
-                melGain = exp(melGain, peak, at60(0.99f, dt), at60(0.01f, dt));
-                float gainRef = Math.max(melGain, 4f * melNoise + 1e-12f);    // ours: never boost the room noise
+                melNoise = (melNoise < 0 || peak < melNoise) ? peak : melNoise * (1f + Tune.v(Tune.NOISE_CREEP) / 100f * dt);
+                melGain = exp(melGain, peak, at60(Tune.v(Tune.LED_GAIN_RISE), dt), at60(Tune.v(Tune.LED_GAIN_FALL), dt));
+                float gainRef = Math.max(melGain, Tune.v(Tune.LED_NOISE_MUL) * melNoise + 1e-12f);  // ours: never boost the room noise
+                float smR = at60(Tune.v(Tune.LED_SM_RISE), dt), smF = at60(Tune.v(Tune.LED_SM_FALL), dt);
+                float bgR = at60(Tune.v(Tune.LED_BAND_RISE), dt), bgF = at60(Tune.v(Tune.LED_BAND_FALL), dt);
+                float pw = Tune.v(Tune.LED_POW);
                 float lb = 0f, lm = 0f, lt = 0f;
+                int third = NB / 3, nB = 0, nM = 0, nT = 0;
                 for (int i = 0; i < NB; i++) {
                     // mel_smoothing = ExpFilter(alpha_decay=0.5, alpha_rise=0.99)
-                    melSm[i] = exp(melSm[i], mel[i] / gainRef, at60(0.99f, dt), at60(0.5f, dt));
+                    melSm[i] = exp(melSm[i], mel[i] / gainRef, smR, smF);
                     // visualize_energy: gain = ExpFilter(alpha_decay=0.001, alpha_rise=0.99) per band, y /= gain
-                    bandGain[i] = exp(bandGain[i], melSm[i], at60(0.99f, dt), at60(0.001f, dt));
-                    float y = (float) Math.pow(melSm[i] / Math.max(bandGain[i], 1e-12f), 0.9);   // y**0.9
-                    if (i < NB / 3) lb += y; else if (i < 2 * NB / 3) lm += y; else lt += y;
+                    bandGain[i] = exp(bandGain[i], melSm[i], bgR, bgF);
+                    float y = (float) Math.pow(melSm[i] / Math.max(bandGain[i], 1e-12f), pw);   // y**0.9
+                    if (i < third) { lb += y; nB++; } else if (i < 2 * third) { lm += y; nM++; } else { lt += y; nT++; }
                 }
-                lb /= NB / 3f; lm /= NB / 3f; lt /= NB / 3f;
-                sB = exp(sB, lb, at60(0.2f, dt), at60(0.05f, dt));
-                sM = exp(sM, lm, at60(0.2f, dt), at60(0.05f, dt));
-                sT = exp(sT, lt, at60(0.2f, dt), at60(0.05f, dt));
+                lb /= Math.max(1, nB); lm /= Math.max(1, nM); lt /= Math.max(1, nT);
+                float gR = at60(Tune.v(Tune.LED_GLOW_RISE), dt), gF = at60(Tune.v(Tune.LED_GLOW_FALL), dt);
+                sB = exp(sB, lb, gR, gF);
+                sM = exp(sM, lm, gR, gF);
+                sT = exp(sT, lt, gR, gF);
 
                 music = on;
+                float sc = Tune.v(Tune.LED_SCALE);
                 if (on) {
                     // digits move with the "hit" levels: projectM's punchy hits, or the LED strip's energy
+                    float kf = Tune.v(Tune.KICK_FROM), af = Tune.v(Tune.ATT_FROM);
                     if (method == 1) {
-                        hitBass = 1.5f * lb; hitMid = 1.5f * lm; hitTreb = 1.5f * lt;
+                        hitBass = sc * lb; hitMid = sc * lm; hitTreb = sc * lt;
                     } else {
-                        hitBass = kick(b.rel, 1.05f); hitMid = kick(m.rel, 1.05f); hitTreb = kick(t.rel, 1.05f);
+                        hitBass = kick(b.rel, kf); hitMid = kick(m.rel, kf); hitTreb = kick(t.rel, kf);
                     }
                     // swell and background glow follow the "smoothed" levels: projectM's, or the LED strip's
                     // (method 2 = mix: projectM hits on the digits, the LED strip's calm energy for the glow)
                     if (method == 0) {
-                        smBass = kick(b.att, 0.95f); smMid = kick(m.att, 0.95f); smTreb = kick(t.att, 0.95f);
+                        smBass = kick(b.att, af); smMid = kick(m.att, af); smTreb = kick(t.att, af);
                     } else {
-                        smBass = 1.5f * sB; smMid = 1.5f * sM; smTreb = 1.5f * sT;
+                        smBass = sc * sB; smMid = sc * sM; smTreb = sc * sT;
                     }
                 } else {
                     // silence or just the fan: glide back to "nothing happening"
-                    hitBass *= 0.8f; hitMid *= 0.8f; hitTreb *= 0.8f;
-                    smBass *= 0.9f; smMid *= 0.9f; smTreb *= 0.9f;
+                    float hd = Tune.v(Tune.QUIET_HIT_DECAY), sd = Tune.v(Tune.QUIET_SM_DECAY);
+                    hitBass *= hd; hitMid *= hd; hitTreb *= hd;
+                    smBass *= sd; smMid *= sd; smTreb *= sd;
                 }
             }
-        } catch (Throwable e) {
-            status = "Microphone error: " + e.getClass().getSimpleName();
+            return null;
         } finally {
             releaseEffects();
             if (rec != null) {
                 try { rec.stop(); } catch (Throwable ignored) { }
                 rec.release();
             }
-            running = false;
-            reset();
-            if (status.startsWith("Listening")) status = "Off";
         }
     }
 
@@ -288,8 +363,8 @@ final class AudioReactor {
     // ------------------------------------------------------------------ maths
 
     /** Sum of spectrum magnitudes between lo and hi Hz. */
-    private static float sum(float[] re, float[] im, int lo, int hi) {
-        int a = Math.max(1, lo * N / RATE), z = Math.min(N / 2 - 1, hi * N / RATE);
+    private static float sum(float[] re, float[] im, float lo, float hi, int N, int RATE) {
+        int a = Math.max(1, (int) (lo * N / RATE)), z = Math.min(N / 2 - 1, (int) (hi * N / RATE));
         double s = 0;
         for (int k = a; k <= z; k++) s += Math.sqrt(re[k] * re[k] + im[k] * im[k]);
         return (float) s;

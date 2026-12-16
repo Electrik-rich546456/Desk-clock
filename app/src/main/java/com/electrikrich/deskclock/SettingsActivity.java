@@ -171,6 +171,15 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         slider("Movement strength", null, Prefs.MUSIC_KNOCK, p.musicKnock, 1, 100, "%");
         slider("Background pulse", null, Prefs.MUSIC_PULSE, Math.max(1, p.musicPulse), 1, 100, "%");
 
+        // ---- Music: advanced / super advanced (built from the Tune table, like projectM's long settings lists) ----
+        Tune.load(sp);
+        tuneCard("Music: advanced", Tune.ADV,
+                "Fine control of what counts as a beat and how the digits move. Defaults are the normal settings; "
+                        + "\"Reset\" puts them back. Changes show on the clock straight away.");
+        tuneCard("Music: super advanced", Tune.SUPER,
+                "The analysis itself: projectM's loudness rates, the LED-strip project's filters, the noise gate and "
+                        + "how sound is captured. Easy to make it stop reacting - use Reset if it goes quiet.");
+
         // ---- Brightness ----
         card("Brightness", false);
         if (lightSensor == null) hint("No light sensor found on this phone.");
@@ -495,6 +504,67 @@ public class SettingsActivity extends Activity implements SensorEventListener {
             @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
         labelled(label, null, s);
+    }
+
+    private void tuneCard(String name, final int level, String intro) {
+        card(name, false);
+        hint(intro);
+        // keep each group together, in the order the groups first appear
+        java.util.ArrayList<String> groups = new java.util.ArrayList<String>();
+        for (Tune.P q : Tune.ALL) if (q.level == level && !groups.contains(q.group)) groups.add(q.group);
+        java.util.ArrayList<Integer> order = new java.util.ArrayList<Integer>();
+        for (String g : groups) for (int i = 0; i < Tune.ALL.length; i++) if (Tune.ALL[i].level == level && Tune.ALL[i].group.equals(g)) order.add(i);
+        String group = null;
+        for (int i : order) {
+            final Tune.P p = Tune.ALL[i];
+            if (!p.group.equals(group)) {
+                group = p.group;
+                TextView g = text(group, 13, C_ACC);
+                g.setTypeface(Typeface.DEFAULT_BOLD);
+                g.setPadding(0, px(14), 0, px(2));
+                list.addView(g);
+            }
+            final String key = "t_" + p.key;
+            float value = Tune.v(i);
+            if (p.opts != null) {
+                Spinner sel = new Spinner(this);
+                ArrayAdapter<String> ad = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, p.opts);
+                ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                sel.setAdapter(ad);
+                sel.setSelection(Math.round(value), false);
+                sel.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                    @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                        if (Math.round(sp.getFloat(key, p.def)) != pos) sp.edit().putFloat(key, pos).apply();
+                    }
+                    @Override public void onNothingSelected(AdapterView<?> parent) { }
+                });
+                labelled(p.label, p.help, sel);
+                continue;
+            }
+            final TextView v = text(Tune.fmt(p, value), 14, value == p.def ? C_MUTED : C_ACC);
+            labelled(p.label, p.help, v);
+            final int steps = Math.round((p.max - p.min) / p.step);
+            SeekBar bar = new SeekBar(this);
+            bar.setMax(steps);
+            bar.setProgress(Math.round((value - p.min) / p.step));
+            bar.setOnSeekBarChangeListener(new SimpleSeek() {
+                @Override public void onProgressChanged(SeekBar b, int pr, boolean user) {
+                    float x = pr == steps ? p.max : p.min + pr * p.step;
+                    v.setText(Tune.fmt(p, x));
+                    v.setTextColor(Math.abs(x - p.def) < p.step / 2 ? C_MUTED : C_ACC);
+                    if (user) sp.edit().putFloat(key, x).apply();
+                }
+            });
+            list.addView(bar);
+        }
+        list.addView(button("Reset these to defaults", false, new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                SharedPreferences.Editor e = sp.edit();
+                Tune.reset(e, level);
+                e.apply();
+                recreate();
+            }
+        }));
     }
 
     private Button button(String s, boolean primary, View.OnClickListener l) {

@@ -32,6 +32,10 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 
 For a microphone in a room, each band also learns the background noise (fan, hum), and the phone's own auto-gain and noise suppression are switched off. Anything not clearly above the background counts as silence, so the clock goes still when the music stops.
 
+Music settings come in three tabs (three cards on the phone): **Basic**, **Advanced** (band edges, what counts as a hit, spring stiffness and damping, stagger, swell, glow mix, frame rate) and **Super advanced** (projectM's loudness rates, every audio-reactive-led-strip filter, the noise gate, and capture: FFT size, hop, sample rate, audio source, window, phone processing). Changed values show in blue, each has a reset, and each tab has "Reset to defaults". The defaults are the values the clock always used.
+
+**Line-in:** a lead with a microphone contact (4-pole TRRS) in the headset jack takes over from the built-in mic; the status shows "(headset jack)" or "(phone mic)".
+
 - **Music analysis** (choose in settings):
   - **projectM / Milkdrop:** each band compared with its own recent average. Sharp, punchy reactions to hits.
   - **audio-reactive-led-strip:** that project's pipeline: 24 bands from 200 Hz to 10 kHz, squared, one shared auto-gain (instant rise, slow fall), smoothing, then each band against its own slow peak (its "energy" effect). Smoother, follows the overall energy.

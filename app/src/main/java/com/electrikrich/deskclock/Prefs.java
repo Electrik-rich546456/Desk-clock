@@ -89,6 +89,7 @@ public final class Prefs {
     public final int digX, digY, digSize;
 
     private Prefs(Context c, SharedPreferences p) {
+        Tune.load(p);                   // advanced / super advanced music settings
         digitCol = p.getInt(DIGIT_COL, 0xFFFFFFFF);
         bgCol = p.getInt(BG_COL, 0xFF000000);
         h24 = p.getBoolean(H24, DateFormat.is24HourFormat(c));

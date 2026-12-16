@@ -153,7 +153,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
                 requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 1);
                 return;
             }
-            AudioReactor.start(prefs.musicSens);
+            AudioReactor.start(this, prefs.musicSens);
             AudioReactor.setSensitivity(prefs.musicSens);
         } else {
             AudioReactor.stop();

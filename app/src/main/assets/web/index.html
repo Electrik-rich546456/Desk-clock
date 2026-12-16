@@ -34,6 +34,16 @@ button.g{background:#252a34;color:var(--tx)}
 pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin:0 0 10px}
 #pvBar{position:absolute;left:0;bottom:0;height:2px}
 #pvLbl{position:absolute;transform:translate(-50%,-50%);font:700 16px Roboto,"Droid Sans",Arial,sans-serif;line-height:1;pointer-events:none;white-space:nowrap}
+.tabs{display:flex;gap:6px;padding:4px 0 10px;flex-wrap:wrap}
+.tabs button{background:#252a34;color:var(--tx);padding:7px 12px;font-weight:500;font-size:.9rem}
+.tabs button.on{background:var(--acc);color:#06121f;font-weight:600}
+.intro{color:var(--mut);font-size:.82rem;margin:2px 0 6px}
+h3{font-size:.8rem;color:var(--acc);margin:16px 0 2px;font-weight:600}
+h3+.r{border-top:0}
+.r .v.chg{color:var(--acc)}
+.r .rs{background:none;color:var(--mut);padding:2px 6px;font-weight:400;visibility:hidden}
+.r .v.chg+input+.rs,.r select.chg+.rs{visibility:visible}
+select.chg{border-color:var(--acc)}
 .meters{display:flex;gap:8px;align-items:flex-end;height:56px}
 .meters div{width:34px;height:100%;background:#0e1013;border:1px solid var(--line);border-radius:6px;position:relative;overflow:hidden}
 .meters i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--acc);transition:height .04s linear}
@@ -72,13 +82,19 @@ section.shut>*:not(h2){display:none}
 <div class="r"><label for="ambientStr">Ambient strength</label><span class="v" id="ambientStrV"></span><input type="range" id="ambientStr" min="1" max="100"></div></section>
 
 <section><h2>Music</h2>
+<div class="tabs" id="mTabs"><button type="button" data-t="0" class="on">Basic</button><button type="button" data-t="1">Advanced</button><button type="button" data-t="2">Super advanced</button></div>
+<div id="mt0">
 <div class="r"><label for="music">React to music<small>Listens through the phone's microphone, the way the projectM / Milkdrop visualiser measures music: the digits lift with the bass and the background glows with the mids and highs. Room noise is ignored. Sound is analysed on the phone, never recorded or sent</small></label><input type="checkbox" id="music"></div>
 <div class="r"><label for="musicSens">Sensitivity</label><span class="v" id="musicSensV"></span><input type="range" id="musicSens" min="1" max="100"></div>
 <div class="r"><label for="musicMethod">Music analysis<small>projectM / Milkdrop: each band against its own recent average, so hits pop out. audio-reactive-led-strip: 24 bands with one shared auto-gain, so it follows the overall energy and shape of the sound. Mix: projectM's punchy hits move the digits, the LED strip's smooth energy drives the glow</small></label><select id="musicMethod"><option value="0">projectM / Milkdrop</option><option value="1">audio-reactive-led-strip</option><option value="2">Mix of both</option></select></div>
 <div class="r"><label for="musicStyle">Movement<small>Knock about 3D: each digit knocked its own random way, towards or away from you and tilted. Zoom pulse: all punch towards you. Jelly: squash and stretch. Ripple: each hit rolls left to right. Tumble: flip and rock in 3D. Automatic: a different mode every ~30 s</small></label><select id="musicStyle"><option value="0">Bounce together</option><option value="1">Knock about 3D</option><option value="2">Zoom pulse</option><option value="3">Jelly</option><option value="4">Ripple</option><option value="5">Tumble</option><option value="6">Automatic</option></select></div>
 <div class="r"><label for="musicKnock">Movement strength</label><span class="v" id="musicKnockV"></span><input type="range" id="musicKnock" min="1" max="100"></div>
 <div class="r"><label for="musicPulse">Background pulse strength</label><span class="v" id="musicPulseV"></span><input type="range" id="musicPulse" min="0" max="100"></div>
-<div class="r"><label>Levels<small id="micStatus">-</small><small id="musicNow">-</small></label><div class="meters"><div><i id="mB"></i><span>Bass</span></div><div><i id="mM"></i><span>Mid</span></div><div><i id="mH"></i><span>High</span></div></div></div></section>
+<div class="r"><label>Levels<small id="micStatus">-</small><small id="musicNow">-</small></label><div class="meters"><div><i id="mB"></i><span>Bass</span></div><div><i id="mM"></i><span>Mid</span></div><div><i id="mH"></i><span>High</span></div></div></div>
+</div>
+<div id="mt1" hidden><p class="intro">Fine control of what counts as a beat and how the digits move. Changed values show in blue; the defaults are the normal settings. Changes show on the clock straight away.</p><div id="tune0"></div><div class="btns"><button type="button" class="g" onclick="tuneReset(0)">Reset advanced to defaults</button></div></div>
+<div id="mt2" hidden><p class="intro">The analysis itself: projectM's loudness rates, the audio-reactive-led-strip filters, the noise gate and how sound is captured. It's easy to make it stop reacting &ndash; use Reset if it goes quiet. Capture settings restart the microphone.</p><div id="tune1"></div><div class="btns"><button type="button" class="g" onclick="tuneReset(1)">Reset super advanced to defaults</button></div></div>
+</section>
 
 <section><h2>Brightness</h2>
 <div class="r"><label for="autoOn">Automatic brightness<small>Dims in proportion to the room light, never below "Darkest it goes"</small></label><input type="checkbox" id="autoOn"></div>
@@ -174,6 +190,7 @@ function fill(s,all){
   $("sCpu").textContent=s.cpuTemp===null?"Not available":s.cpuTemp+" °C";
   $("sBl").textContent=s.backlight===null?"-":s.backlight+"%";
   $("sIp").textContent=s.ip?s.ip+":8080":"-";
+  if(typeof tuneFill==="function"&&!tuneTimer)tuneFill(s.tv);
 }
 function labels(){
   $("autoMinV").textContent=$("autoMin").value+"%";
@@ -315,6 +332,40 @@ function savePass(){var p=$("newPass").value,c=$("clearPass").checked;
   pv.addEventListener("pointerup",function(){mode=null});
   window.addEventListener("resize",labels);})();
 ids.forEach(function(k){var e=$(k);e.addEventListener(e.type==="range"?"input":"change",changed)});
+// ---- Music tabs: Basic / Advanced / Super advanced. The two long lists are built from the
+// phone's own table (/api/tune), so the page and the phone always offer the same settings.
+var TT=[],tuneQ={},tuneTimer=null;
+function tab(n){for(var i=0;i<3;i++){$("mt"+i).hidden=i!==n}
+  Array.prototype.forEach.call($("mTabs").children,function(b){b.classList.toggle("on",+b.dataset.t===n)});
+  try{localStorage.setItem("deskclock.mtab",n)}catch(e){}}
+$("mTabs").addEventListener("click",function(ev){var t=ev.target.dataset&&ev.target.dataset.t;if(t!==undefined)tab(+t)});
+try{tab(+(localStorage.getItem("deskclock.mtab")||0))}catch(e){}
+function tfmt(p,x){if(p.o)return p.o[Math.round(x)]||"?";var d=p.st>=1?0:p.st>=.1?1:p.st>=.01?2:p.st>=.001?3:4;return (+x).toFixed(d)+(p.u?" "+p.u:"")}
+function tsame(p,x){return Math.abs(x-p.d)<p.st/2}
+function buildTune(){
+  [0,1].forEach(function(lv){var box=$("tune"+lv),g=null,h="",gs=[];
+    TT.forEach(function(p){if(p.lv===lv&&gs.indexOf(p.g)<0)gs.push(p.g)});
+    var order=[];gs.forEach(function(G){TT.forEach(function(p,i){if(p.lv===lv&&p.g===G)order.push(i)})});
+    order.forEach(function(i){var p=TT[i];
+      if(p.g!==g){g=p.g;h+="<h3>"+esc(g)+"</h3>"}
+      var lab="<label for=\"t_"+i+"\">"+esc(p.l)+(p.h?"<small>"+esc(p.h)+"</small>":"")+"</label>";
+      if(p.o){h+="<div class=\"r\">"+lab+"<select id=\"t_"+i+"\" data-i=\""+i+"\">"+p.o.map(function(o,j){return "<option value=\""+j+"\">"+esc(o)+"</option>"}).join("")+"</select><button type=\"button\" class=\"rs\" title=\"Back to default\" data-r=\""+i+"\">&#8634;</button></div>"}
+      else h+="<div class=\"r\">"+lab+"<span class=\"v\" id=\"t_"+i+"V\"></span><input type=\"range\" id=\"t_"+i+"\" data-i=\""+i+"\" min=\""+p.min+"\" max=\""+p.max+"\" step=\""+p.st+"\"><button type=\"button\" class=\"rs\" title=\"Back to default\" data-r=\""+i+"\">&#8634;</button></div>";
+    });box.innerHTML=h;
+    box.addEventListener("input",tuneInput);box.addEventListener("change",tuneInput);
+    box.addEventListener("click",function(ev){var r=ev.target.dataset&&ev.target.dataset.r;if(r===undefined)return;var p=TT[+r],e=$("t_"+r);e.value=p.d;tuneShow(+r,p.d);tuneSend(p.k,p.d)});
+  });
+}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]})}
+function tuneShow(i,x){var p=TT[i],e=$("t_"+i);if(!e)return;
+  if(p.o)e.classList.toggle("chg",!tsame(p,x));else{var v=$("t_"+i+"V");v.textContent=tfmt(p,x);v.classList.toggle("chg",!tsame(p,x))}}
+function tuneInput(ev){var i=ev.target.dataset&&ev.target.dataset.i;if(i===undefined)return;i=+i;var x=+ev.target.value;tuneShow(i,x);tuneSend(TT[i].k,x)}
+function tuneSend(k,x){tuneQ[k]=x;clearTimeout(tuneTimer);busy=true;
+  tuneTimer=setTimeout(function(){var q=tuneQ;tuneQ={};api("/api/save",{tune:q}).then(function(){busy=false;tuneTimer=null;toast("Saved")}).catch(function(){busy=false;tuneTimer=null;toast("Couldn't save")})},300)}
+function tuneFill(tv){if(!tv||!TT.length)return;TT.forEach(function(p,i){var e=$("t_"+i);if(!e||document.activeElement===e||!(p.k in tv))return;e.value=tv[p.k];tuneShow(i,tv[p.k])})}
+function tuneReset(lv){if(!confirm(lv?"Put all super advanced settings back to their defaults?":"Put all advanced settings back to their defaults?"))return;
+  api("/api/save",{tuneReset:lv}).then(function(s){tuneFill(s.tv);toast("Defaults restored")})}
+api("/api/tune").then(function(t){TT=t.table;buildTune();if(S.tv)tuneFill(S.tv)}).catch(function(){});
 api("/api/state").then(function(s){fill(s,true);stream()});
 setInterval(function(){if(!busy)api("/api/state").then(function(s){fill(s,false)}).catch(function(){})},3000);
 

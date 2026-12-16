@@ -161,6 +161,8 @@ public final class WebServer {
             send(out, 200, "text/html; charset=utf-8", page(), null);
         } else if ("GET".equals(method) && "/api/levels".equals(path)) {
             streamLevels(out);
+        } else if ("GET".equals(method) && "/api/tune".equals(path)) {
+            sendJson(out, new JSONObject().put("table", Tune.table()));
         } else if ("GET".equals(method) && "/api/state".equals(path)) {
             sendJson(out, state());
         } else if ("POST".equals(method) && "/api/save".equals(path)) {
@@ -314,6 +316,7 @@ public final class WebServer {
         j.put(Prefs.DIG_X, p.digX);
         j.put(Prefs.DIG_Y, p.digY);
         j.put(Prefs.DIG_SIZE, p.digSize);
+        j.put("tv", Tune.values());
         j.put(Prefs.BATT_ON, p.battOn);
         j.put(Prefs.BATT_POS, p.battPos);
         j.put(Prefs.BATT_SIZE, p.battSize);
@@ -377,6 +380,16 @@ public final class WebServer {
         if (j.has(Prefs.MANUAL_BRI)) e.putInt(Prefs.MANUAL_BRI, Prefs.clamp(j.optInt(Prefs.MANUAL_BRI), 1, 100));
         if (j.has(Prefs.CHG_STOP)) e.putInt(Prefs.CHG_STOP, Prefs.clamp(j.optInt(Prefs.CHG_STOP), 30, 100));
         if (j.has(Prefs.CHG_START)) e.putInt(Prefs.CHG_START, Prefs.clamp(j.optInt(Prefs.CHG_START), 20, 95));
+        JSONObject tv = j.optJSONObject("tune");
+        if (tv != null) {
+            java.util.Iterator<String> it = tv.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                int i = Tune.index(k);
+                if (i >= 0) e.putFloat("t_" + k, Tune.clamp(Tune.ALL[i], (float) tv.optDouble(k, Tune.ALL[i].def)));
+            }
+        }
+        if (j.has("tuneReset")) Tune.reset(e, j.optInt("tuneReset"));
         String np = j.optString("newPass", "");
         if (np.length() > 0) e.putString(Prefs.WEB_PASS, np);
         if (j.optBoolean("clearPass", false)) e.putString(Prefs.WEB_PASS, "");
