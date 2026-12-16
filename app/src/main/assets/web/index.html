@@ -231,12 +231,13 @@ function drawPv(d,col){
   var colon=!$("blink").checked||d.getSeconds()%2===0;
   var fullW=4+2*GAP+GAP+COLON_W+GAP;
   var dw=Math.min(W*0.96/fullW,H*0.92/DIGIT_H)*parseInt($("digSize").value,10)/100,dh=dw*DIGIT_H;
-  var first=dg[0]===-1,shownW=(first?fullW-1-GAP:fullW)*dw;
+  var keep=$("ampm").checked&&!$("h24").checked;   // with AM/PM showing the minutes keep their place
+  var first=dg[0]===-1,shownW=(first&&!keep?fullW-1-GAP:fullW)*dw;
   var x=Math.max(0,Math.min(W-shownW,W*parseInt($("digX").value,10)/100-shownW/2));
   var y=Math.max(0,Math.min(H-dh,H*parseInt($("digY").value,10)/100-dh/2));
   digBox={x:x,y:y,w:shownW,h:dh};
   for(var i=0;i<4;i++){
-    if(i===0&&first)continue;
+    if(i===0&&first){if(keep)x+=dw*(1+GAP);continue}
     digit(c,dg[i],x,y,dw,dh);x+=dw;
     if(i===1){x+=dw*GAP;if(colon){var s=dw*SEG_T,cx=x+dw*COLON_W/2;c.fillRect(cx-s/2,y+dh*0.3-s/2,s,s);c.fillRect(cx-s/2,y+dh*0.7-s/2,s,s)}x+=dw*(COLON_W+GAP)}
     else if(i<3)x+=dw*GAP;

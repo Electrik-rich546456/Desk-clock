@@ -451,14 +451,20 @@ public class ClockView extends View {
         float dh = dw * DIGIT_H;
         float y = placeY(h, dh);
 
-        // 12-hour times like " 4:55" have a blank first digit: centre only what's visible.
+        // 12-hour times like " 4:55" have a blank first digit. Without AM/PM, centre only what's
+        // visible. With AM/PM showing, keep the full "12:59" layout so the minutes never move and
+        // can't run into the label at 10, 11 and 12 o'clock.
         boolean firstBlank = digits[0] == -1 && fadeDone(0);
-        float shownW = firstBlank ? fullW - 1f - GAP : fullW;
+        boolean keepPlace = amPm != 0;
+        float shownW = (firstBlank && !keepPlace) ? fullW - 1f - GAP : fullW;
         float x = placeX(w, shownW * dw);
 
         boolean anim = false;
         for (int i = 0; i < 4; i++) {
-            if (i == 0 && firstBlank) continue;
+            if (i == 0 && firstBlank) {
+                if (keepPlace) x += dw * (1f + GAP);     // leave the space empty
+                continue;
+            }
             anim |= drawDigit(canvas, i, x, y, dw, dh);
             x += dw;
             if (i == 1) {
