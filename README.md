@@ -34,6 +34,28 @@ For a microphone in a room, each band also learns the background noise (fan, hum
 
 Music settings come in three tabs (three cards on the phone): **Basic**, **Advanced** (band edges, what counts as a hit, spring stiffness and damping, stagger, swell, glow mix, frame rate) and **Super advanced** (projectM's loudness rates, every audio-reactive-led-strip filter, the noise gate, and capture: FFT size, hop, sample rate, audio source, window, phone processing). Changed values show in blue, each has a reset, and each tab has "Reset to defaults". The defaults are the values the clock always used.
 
+**Sound from the PC (no script, no wiring):** PipeWire's built-in RTP sink appears on the PC as an ordinary output called "Desk Clock (S2)" that you wire up in a patchbay (qpwgraph, Helvum...). The clock listens on UDP port 46000; while sound arrives it uses that instead of the microphone, and goes back to the mic 1.5 s after it stops. Put this in `~/.config/pipewire/pipewire.conf.d/desk-clock.conf` (change the IP to the phone's), then `systemctl --user restart pipewire`:
+
+```
+context.modules = [
+  { name = libpipewire-module-rtp-sink
+    args = {
+      destination.ip   = "192.168.1.214"
+      destination.port = 46000
+      sess.name        = "Desk Clock"
+      audio.format     = "S16BE"
+      audio.rate       = 48000
+      audio.channels   = 1
+      audio.position   = [ MONO ]
+      stream.props = {
+        node.name        = "desk-clock"
+        node.description = "Desk Clock (S2)"
+      }
+    }
+  }
+]
+```
+
 **Line-in:** a lead with a microphone contact (4-pole TRRS) in the headset jack takes over from the built-in mic; the status shows "(headset jack)" or "(phone mic)".
 
 - **Music analysis** (choose in settings):

@@ -57,7 +57,7 @@ final class Tune {
             LED_LO = 39, LED_HI = 40, LED_BANDS = 41, LED_GAIN_RISE = 42, LED_GAIN_FALL = 43,
             LED_SM_RISE = 44, LED_SM_FALL = 45, LED_BAND_RISE = 46, LED_BAND_FALL = 47, LED_POW = 48,
             LED_NOISE_MUL = 49, LED_SCALE = 50, LED_GLOW_RISE = 51, LED_GLOW_FALL = 52,
-            FFT = 53, HOP = 54, RATE = 55, SOURCE = 56, WINDOW = 57, PHONE_FX = 58;
+            FFT = 53, HOP = 54, RATE = 55, SOURCE = 56, WINDOW = 57, PHONE_FX = 58, NET = 59, NET_RATE = 60;
 
     static final String G_BANDS = "What counts as bass, mid and treble",
             G_HIT = "When a beat counts as a hit",
@@ -66,7 +66,8 @@ final class Tune {
             G_PM = "projectM loudness (Loudness.cpp)",
             G_GATE = "Room-noise gate and silence",
             G_LED = "audio-reactive-led-strip",
-            G_CAP = "Sound capture (the microphone restarts)";
+            G_CAP = "Sound capture (the microphone restarts)",
+            G_NET = "Sound from the PC (Wi-Fi)";
 
     static final P[] ALL = {
             a(G_BANDS, "bassLo", "Bass from", "Lowest sound counted as bass. A phone mic hears little below ~80 Hz; line-in can go lower", 20, 400, 5, 80, "Hz"),
@@ -135,6 +136,13 @@ final class Tune {
                     "Voice recognition", "Microphone", "Camcorder", "Default"),
             choice(G_CAP, "window", "FFT window", null, 0, "Hann", "Hamming", "Blackman", "None"),
             choice(G_CAP, "phoneFx", "Phone's auto-gain / noise suppression", "Off is best for music", 0, "Off", "Leave as the phone sets it"),
+            new P(ADV, G_NET, "net", "Sound from the PC over Wi-Fi",
+                    "Listens on UDP port 46000 for PipeWire's RTP sink (mono, S16BE, 48 kHz). While it's arriving the "
+                            + "microphone is not used; if it stops for 1.5 s the microphone takes over again",
+                    0, 1, 1, 0, "", new String[]{"On (falls back to the mic)", "Off"}, true),
+            new P(ADV, G_NET, "netRate", "Wi-Fi sound: analyse at",
+                    "24 kHz matches the microphone settings (finer bass). 48 kHz uses the full spectrum up to 20 kHz",
+                    0, 1, 1, 0, "", new String[]{"24 kHz", "48 kHz (full)"}, true),
     };
 
     static final int[] FFT_SIZES = {256, 512, 1024, 2048};

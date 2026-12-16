@@ -48,6 +48,7 @@ final class AudioReactor {
         app = c.getApplicationContext();
         if (running) return;
         running = true;
+        startNet();
         thread = new Thread(new Runnable() {
             @Override public void run() { loop(); }
         }, "audio");
@@ -144,7 +145,8 @@ final class AudioReactor {
     /** The capture settings that need the microphone reopened. */
     private static String captureKey() {
         return Tune.iv(Tune.FFT) + "," + Tune.iv(Tune.HOP) + "," + Tune.iv(Tune.RATE) + "," + Tune.iv(Tune.SOURCE)
-                + "," + Tune.iv(Tune.WINDOW) + "," + Tune.iv(Tune.PHONE_FX) + "," + jack;
+                + "," + Tune.iv(Tune.WINDOW) + "," + Tune.iv(Tune.PHONE_FX) + "," + jack
+                + "," + netFresh() + "," + Tune.iv(Tune.NET_RATE);
     }
 
     /**
@@ -158,27 +160,36 @@ final class AudioReactor {
             final String key = captureKey();
             final int N = Tune.FFT_SIZES[Math.max(0, Math.min(3, Tune.iv(Tune.FFT)))];
             final int HOP = Tune.iv(Tune.HOP) == 0 ? N / 4 : Tune.iv(Tune.HOP) == 2 ? N : N / 2;
-            final int RATE = Tune.RATES[Math.max(0, Math.min(4, Tune.iv(Tune.RATE)))];
+            final boolean net = netFresh();
+            final int half = Tune.iv(Tune.NET_RATE) == 0 ? 2 : 1;          // Wi-Fi: 48 kHz in, optionally halved
+            final int RATE = net ? NET_RATE_IN / half : Tune.RATES[Math.max(0, Math.min(4, Tune.iv(Tune.RATE)))];
             final int src = Tune.SOURCES[Math.max(0, Math.min(3, Tune.iv(Tune.SOURCE)))];
+            long netPos = 0;
+            float carry = 0f;
+            if (net) {
+                netPos = netTotal;
+                status = "Listening (Wi-Fi from the PC, " + (RATE / 1000) + " kHz)";
+            } else {
 
-            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            if (min <= 0) return "This phone can't record at " + RATE + " Hz - pick another sample rate";
-            int buf = Math.max(min, HOP * 2 * 2);
-            rec = new AudioRecord(src, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, buf);
-            if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
-                rec.release();
-                rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT, buf);
-            }
-            if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
-                rec.release();
-                rec = null;
-                return "Microphone not available";
-            }
-            String fx = Tune.iv(Tune.PHONE_FX) == 0 ? disableEffects(rec.getAudioSessionId()) : ", phone processing left on";
-            rec.startRecording();
-            status = "Listening" + (jack ? " (headset jack)" : " (phone mic)") + fx;
+                int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                if (min <= 0) return "This phone can't record at " + RATE + " Hz - pick another sample rate";
+                int buf = Math.max(min, HOP * 2 * 2);
+                rec = new AudioRecord(src, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, buf);
+                if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
+                    rec.release();
+                    rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT, buf);
+                }
+                if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
+                    rec.release();
+                    rec = null;
+                    return "Microphone not available";
+                }
+                String fx = Tune.iv(Tune.PHONE_FX) == 0 ? disableEffects(rec.getAudioSessionId()) : ", phone processing left on";
+                rec.startRecording();
+                status = "Listening" + (jack ? " (headset jack)" : " (phone mic)") + fx;
 
+            }
             short[] pcm = new short[N];        // sliding window: newest HOP samples at the end
             short[] hop = new short[HOP];
             float[] re = new float[N], im = new float[N], win = new float[N];
@@ -213,13 +224,40 @@ final class AudioReactor {
                     if (!captureKey().equals(key)) return null;
                 }
 
-                int got = 0;
-                while (got < HOP && running) {
-                    int n = rec.read(hop, got, HOP - got);
-                    if (n <= 0) break;
-                    got += n;
+                if (net) {
+                    // samples from the PC: wait for enough, halve the rate if asked (1-2-1 low-pass first)
+                    long need = (long) HOP * half;
+                    synchronized (NET_LOCK) {
+                        long waitUntil = android.os.SystemClock.uptimeMillis() + 300;
+                        while (running && netTotal - netPos < need && android.os.SystemClock.uptimeMillis() < waitUntil) {
+                            try { NET_LOCK.wait(100); } catch (InterruptedException ie) { return null; }
+                        }
+                        if (netTotal - netPos < need) {
+                            if (!netFresh()) return null;          // the PC stopped: go back to the mic
+                            continue;
+                        }
+                        if (netTotal - netPos > NET_RING / 2) netPos = netTotal - need;   // fell behind: catch up
+                        for (int i = 0; i < HOP; i++) {
+                            if (half == 1) {
+                                hop[i] = NET_BUF[(int) ((netPos + i) % NET_RING)];
+                            } else {
+                                float a = NET_BUF[(int) ((netPos + 2 * i) % NET_RING)];
+                                float bb = NET_BUF[(int) ((netPos + 2 * i + 1) % NET_RING)];
+                                hop[i] = (short) Math.max(-32768, Math.min(32767, 0.25f * carry + 0.5f * a + 0.25f * bb));
+                                carry = bb;
+                            }
+                        }
+                        netPos += need;
+                    }
+                } else {
+                    int got = 0;
+                    while (got < HOP && running) {
+                        int n = rec.read(hop, got, HOP - got);
+                        if (n <= 0) break;
+                        got += n;
+                    }
+                    if (got < HOP) continue;
                 }
-                if (got < HOP) continue;
                 if (HOP < N) System.arraycopy(pcm, HOP, pcm, 0, N - HOP);
                 System.arraycopy(hop, 0, pcm, N - HOP, HOP);
 
@@ -322,6 +360,101 @@ final class AudioReactor {
                 try { rec.stop(); } catch (Throwable ignored) { }
                 rec.release();
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ sound from the PC over Wi-Fi
+    //
+    // PipeWire's built-in RTP sink (libpipewire-module-rtp-sink) shows up on the PC as an ordinary
+    // output; wire anything to it and it sends plain RTP packets: 12-byte header, then 16-bit
+    // big-endian samples (S16BE), mono, 48 kHz. We only read the samples; nothing is played or kept.
+
+    static final int NET_PORT = 46000, NET_RATE_IN = 48000;
+    private static final int NET_RING = NET_RATE_IN;              // one second
+    private static final short[] NET_BUF = new short[NET_RING];
+    private static final Object NET_LOCK = new Object();
+    private static volatile long netTotal = 0, netLast = 0;
+    private static volatile int netGen = 0;
+
+    /** Sound arrived from the PC in the last 1.5 s (and the setting is on). */
+    static boolean netFresh() {
+        return Tune.iv(Tune.NET) == 0 && netLast != 0 && android.os.SystemClock.uptimeMillis() - netLast < 1500;
+    }
+
+    private static void startNet() {
+        final int gen = ++netGen;
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() { netLoop(gen); }
+        }, "rtp");
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        t.start();
+    }
+
+    private static void netLoop(int gen) {
+        java.net.DatagramSocket sock = null;
+        android.net.wifi.WifiManager.WifiLock lock = null;
+        byte[] buf = new byte[4096];
+        java.net.DatagramPacket pk = new java.net.DatagramPacket(buf, buf.length);
+        try {
+            while (running && gen == netGen) {
+                if (Tune.iv(Tune.NET) != 0) {                          // switched off: let the port go
+                    if (sock != null) { sock.close(); sock = null; }
+                    netLast = 0;
+                    Thread.sleep(500);
+                    continue;
+                }
+                if (sock == null) {
+                    try {
+                        sock = new java.net.DatagramSocket(null);
+                        sock.setReuseAddress(true);
+                        sock.bind(new java.net.InetSocketAddress(NET_PORT));
+                        sock.setSoTimeout(500);
+                        sock.setReceiveBufferSize(64 * 1024);
+                    } catch (Exception e) {
+                        if (sock != null) sock.close();
+                        sock = null;
+                        Thread.sleep(1000);                            // an old receiver still closing: try again
+                        continue;
+                    }
+                }
+                try {
+                    pk.setLength(buf.length);
+                    sock.receive(pk);
+                } catch (java.net.SocketTimeoutException te) {
+                    if (lock != null && android.os.SystemClock.uptimeMillis() - netLast > 5000) { lock.release(); lock = null; }
+                    continue;
+                }
+                int len = pk.getLength();
+                if (len < 14 || ((buf[0] >> 6) & 3) != 2) continue;     // not RTP version 2
+                int off = 12 + 4 * (buf[0] & 0x0F);                     // skip CSRCs
+                if ((buf[0] & 0x10) != 0 && len >= off + 4)             // skip a header extension
+                    off += 4 + 4 * (((buf[off + 2] & 0xFF) << 8) | (buf[off + 3] & 0xFF));
+                if ((buf[0] & 0x20) != 0) len -= buf[len - 1] & 0xFF;   // padding
+                int n = (len - off) / 2;
+                if (n <= 0) continue;
+                synchronized (NET_LOCK) {
+                    long w = netTotal;
+                    for (int i = 0; i < n; i++, off += 2)
+                        NET_BUF[(int) ((w + i) % NET_RING)] = (short) ((buf[off] << 8) | (buf[off + 1] & 0xFF));
+                    netTotal = w + n;
+                    netLast = android.os.SystemClock.uptimeMillis();
+                    NET_LOCK.notifyAll();
+                }
+                if (lock == null && app != null) {                     // keep Wi-Fi awake while sound is arriving
+                    try {
+                        android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager)
+                                app.getSystemService(android.content.Context.WIFI_SERVICE);
+                        lock = wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "deskclock-rtp");
+                        lock.setReferenceCounted(false);
+                        lock.acquire();
+                    } catch (Throwable ignored) { lock = null; }
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (sock != null) sock.close();
+            if (lock != null) try { lock.release(); } catch (Throwable ignored) { }
+            netLast = 0;
         }
     }
 
