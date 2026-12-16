@@ -166,9 +166,12 @@ final class AudioReactor {
             final int src = Tune.SOURCES[Math.max(0, Math.min(3, Tune.iv(Tune.SOURCE)))];
             long netPos = 0;
             float carry = 0f;
+            String base = "Listening";
+            int peak = 0;                         // loudest sample this second, for the "input" level
             if (net) {
                 netPos = netTotal;
                 status = "Listening (Wi-Fi from the PC, " + (RATE / 1000) + " kHz)";
+                base = status;
             } else {
 
                 int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -188,6 +191,7 @@ final class AudioReactor {
                 String fx = Tune.iv(Tune.PHONE_FX) == 0 ? disableEffects(rec.getAudioSessionId()) : ", phone processing left on";
                 rec.startRecording();
                 status = "Listening" + (jack ? " (headset jack)" : " (phone mic)") + fx;
+                base = status;
 
             }
             short[] pcm = new short[N];        // sliding window: newest HOP samples at the end
@@ -220,6 +224,10 @@ final class AudioReactor {
                 long now = android.os.SystemClock.uptimeMillis();
                 if (now >= nextCheck) {
                     nextCheck = now + 1000;
+                    // show how loud the incoming sound is, so a silent feed is obvious
+                    String lvl = peak == 0 ? "silent" : String.format(java.util.Locale.UK, "%.0f dB", 20 * Math.log10(peak / 32768.0));
+                    status = base + " - input " + lvl;
+                    peak = 0;
                     jack = jackMic();
                     if (!captureKey().equals(key)) return null;
                 }
@@ -258,6 +266,7 @@ final class AudioReactor {
                     }
                     if (got < HOP) continue;
                 }
+                for (int i = 0; i < HOP; i++) { int a = Math.abs((int) hop[i]); if (a > peak) peak = a; }
                 if (HOP < N) System.arraycopy(pcm, HOP, pcm, 0, N - HOP);
                 System.arraycopy(hop, 0, pcm, N - HOP, HOP);
 
