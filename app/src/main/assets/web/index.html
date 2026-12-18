@@ -84,7 +84,7 @@ section.shut>*:not(h2){display:none}
 <p class="intro" style="padding:0 0 8px">&#8634; beside a colour puts just that one back to its default.</p></section>
 
 <section><h2>Clock style</h2>
-<div class="r"><label for="face">How the time looks<small>The preview above shows it. Analogue and Words use the digit position and size too</small></label><select id="face"><option value="0">Seven-segment</option><option value="1">Modern thin</option><option value="2">Bold</option><option value="3">Dot matrix (LED)</option><option value="4">Nixie tubes</option><option value="5">Flip clock</option><option value="6">Neon</option><option value="7">Analogue</option><option value="8">Words</option></select></div>
+<div class="r"><label for="face">How the time looks<small>The preview above shows it. Analogue and Words use the digit position and size too</small></label><select id="face"><option value="0">Seven-segment</option><option value="1">Modern thin</option><option value="2">Bold</option><option value="3">Dot matrix (LED)</option><option value="4">Nixie tubes</option><option value="5">Flip clock</option><option value="6">Neon</option><option value="7">Analogue</option><option value="8">Words</option><option value="9">LCARS (own colours)</option></select></div>
 <div class="r"><label for="faceGhost">Show the unlit parts<small>Faint unlit segments / LEDs, all ten numerals inside a nixie tube, numbers on the analogue face</small></label><input type="checkbox" id="faceGhost"></div>
 <div class="r"><label for="faceSecHand">Analogue: second hand</label><input type="checkbox" id="faceSecHand"></div>
 </section>
@@ -225,6 +225,7 @@ function labels(){
     A=parseInt(st[i].slice(1),16),B=parseInt(st[i+1].slice(1),16),ch=function(sh){return Math.round(((A>>sh)&255)*(1-t)+((B>>sh)&255)*t)};
     return "#"+((1<<24)|(ch(16)<<16)|(ch(8)<<8)|ch(0)).toString(16).slice(1)};
   if($("todOn").checked)dc=day($("todNight").value,$("todMorn").value,$("todNoon").value,$("todEve").value);
+  var lcars=$("face").value==="9";if(lcars)dc="#e8b23e";            // LCARS brings its own colours
   pv.style.color=dc;
   ["todNight","todMorn","todNoon","todEve"].forEach(function(k){$(k).disabled=!$("todOn").checked});$("digitCol").disabled=$("todOn").checked;
   ["bgNight","bgMorn","bgNoon","bgEve"].forEach(function(k){$(k).disabled=!$("bgTodOn").checked});$("bgCol").disabled=$("bgTodOn").checked;
@@ -234,7 +235,7 @@ function labels(){
   $("secBarH").disabled=!$("secBar").checked;$("ambientStr").disabled=!$("ambient").checked;
   var bar=$("pvBar");bar.style.display=$("secBar").checked?"block":"none";bar.style.background=dc;
   bar.style.height=Math.max(2,pv.clientHeight*parseInt($("secBarH").value,10)/100)+"px";bar.style.width=((d.getSeconds()+1)/60*100)+"%";
-  var bg=pvBg=$("bgTodOn").checked?day($("bgNight").value,$("bgMorn").value,$("bgNoon").value,$("bgEve").value):$("bgCol").value;
+  var bg=pvBg=lcars?"#26102f":$("bgTodOn").checked?day($("bgNight").value,$("bgMorn").value,$("bgNoon").value,$("bgEve").value):$("bgCol").value;
   if($("glow").checked){
     var c=$("glowPmCol").value;if(!pm)c=$("glowAmCol").value;
     var a=parseInt($("glowStr").value,10)/100,rgb=parseInt(c.slice(1),16);
@@ -244,10 +245,11 @@ function labels(){
   ["glowAmCol","glowPmCol","glowStr"].forEach(function(k){$(k).disabled=!$("glow").checked});
   if(!$("h24").checked){h=h%12||12;}else{h=("0"+h).slice(-2);}
   $("digXV").textContent=$("digX").value+"%";$("digYV").textContent=$("digY").value+"%";$("digSizeV").textContent=$("digSize").value+"%";
+  if(lcars){$("pvLbl").style.display="none";$("pvBar").style.display="none"}   // they live in the LCARS footer
   drawPv(d,dc);
   $("lblXV").textContent=$("lblX").value+"%";$("lblYV").textContent=$("lblY").value+"%";$("lblSizeV").textContent=$("lblSize").value+"%";
   var L=$("pvLbl"),on=$("ampm").checked&&!$("h24").checked;
-  L.style.display=on?"block":"none";L.textContent=pm?"PM":"AM";L.style.color=dc;
+  L.style.display=on&&!lcars?"block":"none";L.textContent=pm?"PM":"AM";L.style.color=dc;
   L.style.left=$("lblX").value+"%";L.style.top=$("lblY").value+"%";
   L.style.fontSize=(pv.clientHeight*parseInt($("lblSize").value,10)/100/0.72)+"px";
   ["lblX","lblY","lblSize"].forEach(function(k){$(k).disabled=!on});
@@ -316,6 +318,10 @@ function drawPv(d,col){
   var x=Math.max(0,Math.min(W-shownW,W*parseInt($("digX").value,10)/100-shownW/2));
   var y=Math.max(0,Math.min(H-dh,H*parseInt($("digY").value,10)/100-dh/2));
   var face=parseInt($("face").value,10)||0,ghost=$("faceGhost").checked,bgc=pvBg||"#000000";
+  var fullW0=W,fullH0=H,lcIn=null;
+  if(face===9){lcIn=lcInner(W,H);c.save();c.translate(lcIn[0],lcIn[1]);W=lcIn[2]-lcIn[0];H=lcIn[3]-lcIn[1];
+    dw=Math.min(W*0.96/fullW,H*0.92/DIGIT_H)*parseInt($("digSize").value,10)/100;dh=dw*DIGIT_H;shownW=(first&&!keep?fullW-1-GAP:fullW)*dw;
+    x=Math.max(0,Math.min(W-shownW,W*parseInt($("digX").value,10)/100-shownW/2));y=Math.max(0,Math.min(H-dh,H*parseInt($("digY").value,10)/100-dh/2))}
   if(face===7||face===8){                       // analogue / words fill an area
     var size=Math.min(W,H)*0.92*parseInt($("digSize").value,10)/100;
     var bw=face===8?W*0.94*parseInt($("digSize").value,10)/100:size,bh=face===8?H*0.8*parseInt($("digSize").value,10)/100:size;
@@ -326,16 +332,42 @@ function drawPv(d,col){
   digBox={x:x,y:y,w:shownW,h:dh};
   for(var i=0;i<4;i++){
     if(i===0&&first){if(keep)x+=dw*(1+GAP);continue}
-    pvDigit(c,face,dg[i],x,y,dw,dh,col,bgc,ghost);x+=dw;
+    pvDigit(c,face===9?2:face,dg[i],x,y,dw,dh,col,bgc,ghost);x+=dw;
     if(i===1){x+=dw*GAP;if(colon){var s=dw*SEG_T,cx=x+dw*COLON_W/2;c.fillStyle=col;
       if(face===0){c.fillRect(cx-s/2,y+dh*0.3-s/2,s,s);c.fillRect(cx-s/2,y+dh*0.7-s/2,s,s)}
+      else if(face===9){[0.3,0.7].forEach(function(f){rrect(c,cx-s/2,y+dh*f-s*0.32,s,s*0.64,s*0.32);c.fill()})}
       else{var rr=s*(face===1||face===6?0.32:0.45);[0.3,0.7].forEach(function(f){c.beginPath();c.arc(cx,y+dh*f,rr,0,7);c.fill()})}}
       x+=dw*(COLON_W+GAP)}
     else if(i<3)x+=dw*GAP;
   }
   }
+  if(face===9){c.restore();if(digBox){digBox.x+=lcIn[0];digBox.y+=lcIn[1]}W=fullW0;H=fullH0;lcFrame(c,W,H,Math.max(0,dg[0])*10+dg[1],mm,hh>=12);return}
   if($("battOn").checked&&S.battPct>=0)battery(c,W,H,col);
 }
+// ---- LCARS frame (same shapes and colours as the phone)
+var LC={bg:"#26102f",ink:"#14061b",gold:"#e8b23e",tan:"#d9a65e",pink:"#c78f99",blue:"#7ba3dc",lav:"#c2b4d8",red:"#d4483f",mint:"#7fd1a8"};
+function lcRail(W,H){return Math.min(W,H)*0.2}function lcBar(W,H){return Math.max(4,Math.min(W,H)*0.045)}
+function lcInner(W,H){var rl=lcRail(W,H),b=lcBar(W,H),g=b*0.8;return [rl+g*1.5,b+g*1.6,W-g,H-b-g*1.6]}
+function elbow(c,rail,bar,el,R,r,end){c.beginPath();c.moveTo(0,el);c.lineTo(0,R);c.arc(R,R,R,Math.PI,1.5*Math.PI);c.lineTo(end-bar/2,0);
+  c.arc(end-bar/2,bar/2,bar/2,1.5*Math.PI,0.5*Math.PI);c.lineTo(rail+r,bar);c.arc(rail+r,bar+r,r,1.5*Math.PI,Math.PI,true);c.lineTo(rail,el);c.closePath();c.fill()}
+function lcPill(c,l,t,rt,b,col,txt){var rad=(b-t)/2;c.fillStyle=col;c.beginPath();c.moveTo(l,t);c.lineTo(rt-rad,t);c.arc(rt-rad,t+rad,rad,1.5*Math.PI,0.5*Math.PI);c.lineTo(l,b);c.closePath();c.fill();
+  if(txt){c.fillStyle=LC.ink;c.textAlign="center";c.textBaseline="middle";c.font="bold "+((b-t)*0.8)+"px "+COND;c.fillText(txt,(l+rt)/2,(t+b)/2+1)}}
+function lcFrame(c,W,H,hh,mm,pm){var rail=lcRail(W,H),bar=lcBar(W,H),el=H*0.2,gap=Math.max(2,bar*0.18),R=rail*0.55,r=bar*1.2;c.save();
+  var d=new Date(),date=d.toLocaleDateString("en-GB",{weekday:"short",day:"2-digit",month:"short",year:"numeric"}).replace(/,/g,"").toUpperCase();
+  c.font="bold "+(bar*1.05)+"px "+COND;var dW=c.measureText(date).width,capW=rail*0.35,end=W-capW-gap*3-dW-bar*0.6;
+  c.fillStyle=LC.gold;elbow(c,rail,bar,el,R,r,end);c.fillStyle=LC.lav;c.textAlign="right";c.textBaseline="middle";c.fillText(date,W-capW-gap*2,bar/2+1);
+  c.fillStyle=LC.pink;rrect(c,W-capW,0,capW,bar,bar/2);c.fill();c.fillRect(W-capW,0,bar/2,bar);
+  c.fillRect(0,el+gap,rail,H-2*el-2*gap);
+  var pw=rail*0.55,showB=$("battOn").checked&&S.battPct>=0,bx=showB?W-pw:W,am=$("ampm").checked&&!$("h24").checked,ax=am?bx-gap-pw*0.8:bx;
+  c.save();c.translate(0,H);c.scale(1,-1);c.fillStyle=LC.blue;elbow(c,rail,bar,el,R,r,ax-gap);c.restore();
+  if(am)lcPill(c,ax,H-bar,bx-gap,H,LC.tan,pm?"PM":"AM");
+  if(showB)lcPill(c,bx,H-bar,W,H,S.battPct<20?LC.red:LC.mint,(S.battCharging?"+":"")+S.battPct+"%");
+  c.fillStyle=LC.ink;c.textAlign="right";c.textBaseline="alphabetic";var lx=rail-gap*3,mw=rail-gap*6,
+    fit=function(t,mx){c.font="bold "+mx+"px "+COND;var tw=c.measureText(t).width;if(tw>mw)c.font="bold "+(mx*mw/tw)+"px "+COND};
+  var ly=el-gap*4-bar*0.7;fit("DESK CLOCK",bar*1.1);c.fillText("DESK CLOCK",lx,ly);
+  fit("00-00",bar*0.75);c.fillText(("0"+hh).slice(-2)+"-"+("0"+mm).slice(-2),lx,ly+bar*0.85);
+  fit("MORNING",bar*1.1);c.fillText(pm?"EVENING":"MORNING",lx,H-el+bar*1.4+gap*3);
+  c.restore()}
 function digit(c,v,ox,oy,dw,dh){
   var m=v>=0?MASK[v]:0,th=dw*SEG_T,g=dw*SEG_GAP,mid=oy+dh/2;
   for(var b=0;b<7;b++){if(!(m&(1<<b)))continue;

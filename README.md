@@ -34,6 +34,7 @@ Settings → **Clock style** → "How the time looks" (on the phone or the web p
 - **Neon:** glowing outlined digits.
 - **Analogue:** clock face with hour, minute and (optional) second hand.
 - **Words:** "twenty-three minutes / past / ten", "quarter / to / eleven", "ten / o'clock".
+- **LCARS (own colours):** a starship-panel frame like the LCARS lights page: gold header elbow with the date, a rail block, and a blue footer elbow holding the AM/PM and battery pills; condensed gold digits on deep purple. This style uses its own palette instead of your colours; switch to any other style and your colours come back unchanged.
 
 Every style uses your digit and background colours (including through the day), the digit position and size, the AM/PM label, battery gauge, glow and music movement. In the seven digit styles each digit moves on its own; analogue and words move as one. **Show the unlit parts** adds faint unlit segments or LEDs, all ten numerals inside each nixie tube, or the numbers 12/3/6/9 on the analogue face. **Analogue: second hand** can be turned off.
 

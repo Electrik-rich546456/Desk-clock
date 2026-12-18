@@ -61,7 +61,10 @@ public class ClockView extends View {
 
     // clock style: how the time is drawn
     public static final int FACE_SEGMENT = 0, FACE_THIN = 1, FACE_BOLD = 2, FACE_DOTS = 3, FACE_NIXIE = 4,
-            FACE_FLIP = 5, FACE_NEON = 6, FACE_ANALOGUE = 7, FACE_WORDS = 8;
+            FACE_FLIP = 5, FACE_NEON = 6, FACE_ANALOGUE = 7, FACE_WORDS = 8, FACE_LCARS = 9;
+    // LCARS palette, the same as the owner's lcarsv2 lights page
+    private static final int L_BG = 0xFF26102F, L_INK = 0xFF14061B, L_GOLD = 0xFFE8B23E, L_TAN = 0xFFD9A65E,
+            L_PINK = 0xFFC78F99, L_BLUE = 0xFF7BA3DC, L_LAV = 0xFFC2B4D8, L_RED = 0xFFD4483F, L_MINT = 0xFF7FD1A8;
     private int face = FACE_SEGMENT;
     private boolean ghost = false;       // show the unlit parts faintly (segments, dots, nixie numerals, clock numbers)
     private boolean secHand = true;      // analogue: second hand
@@ -471,6 +474,14 @@ public class ClockView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         float w = getWidth(), h = getHeight();
+        // the LCARS style brings its own colours; everything else uses the user's
+        int userDigit = digitColour, userBg = bgColour;
+        boolean lcars = face == FACE_LCARS;
+        if (lcars) { digitColour = L_GOLD; bgColour = L_BG; }
+        try { drawAll(canvas, w, h, lcars); } finally { digitColour = userDigit; bgColour = userBg; }
+    }
+
+    private void drawAll(Canvas canvas, float w, float h, boolean lcars) {
         canvas.drawColor(bgColour);
         if (ambientOn) drawAmbient(canvas, w, h);
         if (glowOn) drawGlow(canvas, w, h);
@@ -490,11 +501,24 @@ public class ClockView extends View {
             canvas.save();
             canvas.scale(swell, swell, w / 2f, h / 2f);
         }
-        if (face == FACE_ANALOGUE || face == FACE_WORDS) animating = drawWholeFace(canvas, w, h);
+        if (lcars) {
+            // the digits live inside the frame
+            float[] in = lcarsInner(w, h);
+            canvas.save();
+            canvas.translate(in[0], in[1]);
+            float iw = in[2] - in[0], ih = in[3] - in[1];
+            animating = ih > iw * 1.1f ? drawPortrait(canvas, iw, ih) : drawLandscape(canvas, iw, ih);
+            canvas.restore();
+        } else if (face == FACE_ANALOGUE || face == FACE_WORDS) animating = drawWholeFace(canvas, w, h);
         else if (h > w * 1.1f) animating = drawPortrait(canvas, w, h);
         else animating = drawLandscape(canvas, w, h);
         if (swelled) canvas.restore();
 
+        if (lcars) {                                   // frame on top: AM/PM and battery live in the footer
+            drawLcarsFrame(canvas, w, h);
+            if (animating) postInvalidateOnAnimation();
+            return;
+        }
         if (secBarOn) drawSecondsBar(canvas, w, h);
         if (battOn && battPct >= 0) drawBattery(canvas, w, h);
 
@@ -591,6 +615,8 @@ public class ClockView extends View {
         switch (face) {
             case FACE_SEGMENT: c.drawRect(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2, segPaint); break;
             case FACE_THIN: case FACE_NEON: c.drawCircle(cx, cy, s * 0.32f, segPaint); break;
+            case FACE_LCARS: rf.set(cx - s * 0.5f, cy - s * 0.32f, cx + s * 0.5f, cy + s * 0.32f);
+                c.drawRoundRect(rf, s * 0.32f, s * 0.32f, segPaint); break;
             case FACE_NIXIE:
                 segPaint.setAlpha(60);
                 c.drawCircle(cx, cy, s * 0.6f, segPaint);
@@ -645,6 +671,7 @@ public class ClockView extends View {
             case FACE_DOTS: return drawDotDigit(c, i, ox, oy, dw, dh);
             case FACE_NIXIE: return drawNixieDigit(c, i, ox, oy, dw, dh);
             case FACE_FLIP: return drawFlipDigit(c, i, ox, oy, dw, dh);
+            case FACE_LCARS: return drawTextDigit(c, i, ox, oy, dw, dh, tfBold, false);
             default: return drawSegDigit(c, i, ox, oy, dw, dh);
         }
     }
@@ -864,6 +891,118 @@ public class ClockView extends View {
             c.drawRect(ox, oy, ox + dw, oy + dh, segPaint);
         }
         c.restore();
+    }
+
+    // ------------------------------------------------------------------ LCARS frame
+
+    private float lcRail(float w, float h) { return Math.min(w, h) * 0.20f; }
+    private float lcBar(float w, float h) { return Math.max(4f, Math.min(w, h) * 0.045f); }
+    private float lcElbow(float w, float h) { return h * 0.20f; }
+
+    /** Area left for the digits inside the frame: left, top, right, bottom. */
+    private float[] lcarsInner(float w, float h) {
+        float rail = lcRail(w, h), bar = lcBar(w, h), gap = bar * 0.8f;
+        return new float[]{rail + gap * 1.5f, bar + gap * 1.6f, w - gap, h - bar - gap * 1.6f};
+    }
+
+    /** Header elbow (top-left, sweeping into the top bar), a rail block, and a footer elbow. */
+    private void drawLcarsFrame(Canvas c, float w, float h) {
+        float rail = lcRail(w, h), bar = lcBar(w, h), elbow = lcElbow(w, h), gap = Math.max(2f, bar * 0.18f);
+        float R = rail * 0.55f, r = bar * 1.2f;
+        segPaint.setStyle(Paint.Style.FILL);
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        String date = String.format(java.util.Locale.UK, "%1$ta %1$td %1$tb %1$tY", cal).toUpperCase(java.util.Locale.UK);
+
+        // --- header: gold elbow, bar up to the date, then a pink end cap
+        facePaint.setTypeface(tfBold);
+        facePaint.setStyle(Paint.Style.FILL);
+        facePaint.setTextSize(bar * 1.05f);
+        float dateW = facePaint.measureText(date);
+        float capW = rail * 0.35f;
+        float barEnd = w - capW - gap * 3 - dateW - bar * 0.6f;
+        elbowPath(rail, bar, elbow, R, r, barEnd);
+        segPaint.setColor(L_GOLD);
+        c.drawPath(path, segPaint);
+        facePaint.setColor(L_LAV);
+        facePaint.setTextAlign(Paint.Align.RIGHT);
+        c.drawText(date, w - capW - gap * 2, bar * 0.5f - (facePaint.ascent() + facePaint.descent()) / 2f, facePaint);
+        pill(c, w - capW, 0, w, bar, L_PINK, false, true);
+
+        // --- rail block between the elbows
+        segPaint.setColor(L_PINK);
+        c.drawRect(0, elbow + gap, rail, h - elbow - gap, segPaint);
+
+        // --- footer: blue elbow (mirrored), then AM/PM and battery pills
+        float pillW = rail * 0.55f;
+        float right = w;
+        String batt = battPct >= 0 ? battPct + "%" : "";
+        boolean showBatt = battOn && battPct >= 0;
+        float bx0 = showBatt ? right - pillW : right;
+        float ax0 = amPm != 0 ? bx0 - gap - pillW * 0.8f : bx0;
+        float fEnd = ax0 - gap;
+        c.save();
+        c.scale(1f, -1f, 0, h / 2f);
+        elbowPath(rail, bar, elbow, R, r, fEnd);
+        segPaint.setColor(L_BLUE);
+        c.drawPath(path, segPaint);
+        c.restore();
+        if (amPm != 0) pillText(c, ax0, h - bar, bx0 - gap, h, L_TAN, amPm == 2 ? "PM" : "AM", false, !showBatt);
+        if (showBatt) pillText(c, bx0, h - bar, right, h, battPct < 20 ? L_RED : L_MINT,
+                (battCharging ? "+" : "") + batt, false, true);
+
+        // --- labels in the elbows, LCARS style: dark, bottom-right of the block, sized to fit the rail
+        facePaint.setColor(L_INK);
+        facePaint.setTextAlign(Paint.Align.RIGHT);
+        float lx = rail - gap * 3, maxW = rail - gap * 6;
+        fitWidth("DESK CLOCK", maxW, bar * 1.1f);
+        float ly = elbow - gap * 4 - bar * 0.7f;
+        c.drawText("DESK CLOCK", lx, ly, facePaint);
+        fitWidth("00-00", maxW, bar * 0.75f);
+        c.drawText(String.format(java.util.Locale.UK, "%02d-%02d", hourNow(), minuteNow()), lx, ly + bar * 0.85f, facePaint);
+        fitWidth("MORNING", maxW, bar * 1.1f);
+        c.drawText(isPm ? "EVENING" : "MORNING", lx, h - elbow + bar * 1.4f + gap * 3, facePaint);
+        segPaint.setColor(digitColour);
+    }
+
+    /** Elbow shape in the top-left corner: rail (width rail, height elbow) joined to a bar (height bar) up to barEnd. */
+    private void elbowPath(float rail, float bar, float elbow, float R, float r, float barEnd) {
+        path.reset();
+        path.moveTo(0, elbow);
+        path.lineTo(0, R);
+        rf.set(0, 0, 2 * R, 2 * R);
+        path.arcTo(rf, 180, 90);
+        path.lineTo(barEnd - bar / 2f, 0);
+        rf.set(barEnd - bar, 0, barEnd, bar);
+        path.arcTo(rf, 270, 180);                     // rounded end of the bar
+        path.lineTo(rail + r, bar);
+        rf.set(rail, bar, rail + 2 * r, bar + 2 * r);
+        path.arcTo(rf, 270, -90);                     // the inside curve
+        path.lineTo(rail, elbow);
+        path.close();
+    }
+
+    /** Text size up to maxSize that keeps text within maxW. */
+    private void fitWidth(String text, float maxW, float maxSize) {
+        facePaint.setTextSize(maxSize);
+        float tw = facePaint.measureText(text);
+        if (tw > maxW && tw > 0) facePaint.setTextSize(maxSize * maxW / tw);
+    }
+
+    private void pill(Canvas c, float l, float t, float rgt, float b, int col, boolean roundLeft, boolean roundRight) {
+        segPaint.setColor(col);
+        float rad = (b - t) / 2f;
+        rf.set(l, t, rgt, b);
+        c.drawRoundRect(rf, rad, rad, segPaint);
+        if (!roundLeft) c.drawRect(l, t, l + rad, b, segPaint);
+        if (!roundRight) c.drawRect(rgt - rad, t, rgt, b, segPaint);
+    }
+
+    private void pillText(Canvas c, float l, float t, float rgt, float b, int col, String text, boolean roundLeft, boolean roundRight) {
+        pill(c, l, t, rgt, b, col, roundLeft, roundRight);
+        facePaint.setColor(L_INK);
+        facePaint.setTextAlign(Paint.Align.CENTER);
+        facePaint.setTextSize((b - t) * 0.8f);
+        c.drawText(text, (l + rgt) / 2f, (t + b) / 2f - (facePaint.ascent() + facePaint.descent()) / 2f, facePaint);
     }
 
     // ------------------------------------------------------------------ whole-face styles

@@ -54,7 +54,7 @@ public final class Prefs {
     public static final String[] MUSIC_TIMING_NAMES = {"Hits", "The beat (tempo lock)", "Both"};
     public static final String FACE = "face", FACE_GHOST = "faceGhost", FACE_SECHAND = "faceSecHand";
     public static final String[] FACE_NAMES = {"Seven-segment", "Modern thin", "Bold", "Dot matrix (LED)",
-            "Nixie tubes", "Flip clock", "Neon", "Analogue", "Words"};
+            "Nixie tubes", "Flip clock", "Neon", "Analogue", "Words", "LCARS (own colours)"};
     public static final String MUSIC_PULSE = "musicPulse";// background pulse strength %
     public static final String AUTO_UPDATE = "autoUpdate"; // check GitHub for a new release daily (~3 am)
     public static final String UPD_LAST = "updLast";
