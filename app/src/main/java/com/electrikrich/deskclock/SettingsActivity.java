@@ -125,6 +125,11 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         colourPicker("Morning (6 am)", Prefs.TOD_MORN, p.todMorn);
         colourPicker("Midday (12 noon)", Prefs.TOD_NOON, p.todNoon);
         colourPicker("Evening (6 pm)", Prefs.TOD_EVE, p.todEve);
+        toggle("Background changes through the day", "Blends between these four instead of using \"Background\"", Prefs.BG_TOD_ON, p.bgTodOn);
+        colourPicker("Background night (midnight)", Prefs.BG_NIGHT, p.bgNight);
+        colourPicker("Background morning (6 am)", Prefs.BG_MORN, p.bgMorn);
+        colourPicker("Background midday (12 noon)", Prefs.BG_NOON, p.bgNoon);
+        colourPicker("Background evening (6 pm)", Prefs.BG_EVE, p.bgEve);
 
         // ---- Clock face ----
         card("Clock face", false);

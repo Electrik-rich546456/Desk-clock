@@ -72,7 +72,12 @@ section.shut>*:not(h2){display:none}
 <div class="r"><label for="todNight">Night<small>Midnight</small></label><input type="color" id="todNight"></div>
 <div class="r"><label for="todMorn">Morning<small>6 am</small></label><input type="color" id="todMorn"></div>
 <div class="r"><label for="todNoon">Midday<small>12 noon</small></label><input type="color" id="todNoon"></div>
-<div class="r"><label for="todEve">Evening<small>6 pm</small></label><input type="color" id="todEve"></div></section>
+<div class="r"><label for="todEve">Evening<small>6 pm</small></label><input type="color" id="todEve"></div>
+<div class="r"><label for="bgTodOn">Background changes through the day<small>Blends smoothly between the four colours below, instead of using "Background"</small></label><input type="checkbox" id="bgTodOn"></div>
+<div class="r"><label for="bgNight">Background night<small>Midnight</small></label><input type="color" id="bgNight"></div>
+<div class="r"><label for="bgMorn">Background morning<small>6 am</small></label><input type="color" id="bgMorn"></div>
+<div class="r"><label for="bgNoon">Background midday<small>12 noon</small></label><input type="color" id="bgNoon"></div>
+<div class="r"><label for="bgEve">Background evening<small>6 pm</small></label><input type="color" id="bgEve"></div></section>
 
 <section><h2>Effects</h2>
 <div class="r"><label for="fade">Smooth digit changes<small>Segments fade instead of switching</small></label><input type="checkbox" id="fade"></div>
@@ -165,7 +170,7 @@ section.shut>*:not(h2){display:none}
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","musicTiming","battOn","battPos","battSize","digX","digY","digSize"];
+var ids=["digitCol","bgCol","bgTodOn","bgNight","bgMorn","bgNoon","bgEve","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","musicTiming","battOn","battPos","battSize","digX","digY","digSize"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -204,19 +209,21 @@ function labels(){
   $("battPos").disabled=$("battSize").disabled=!$("battOn").checked;
   var d=new Date(),h=d.getHours(),m=("0"+d.getMinutes()).slice(-2),pm=h>=12;
   var pv=$("pv"),dc=$("digitCol").value;
-  if($("todOn").checked){var st=[$("todNight").value,$("todMorn").value,$("todNoon").value,$("todEve").value,$("todNight").value];
-    var hrs=d.getHours()+d.getMinutes()/60,i=Math.floor(hrs/6),t=(hrs-i*6)/6,A=parseInt(st[i].slice(1),16),B=parseInt(st[i+1].slice(1),16);
-    var ch=function(sh){return Math.round(((A>>sh)&255)*(1-t)+((B>>sh)&255)*t)};
-    dc="#"+((1<<24)|(ch(16)<<16)|(ch(8)<<8)|ch(0)).toString(16).slice(1);}
+  // colour blended through the day (same as the phone): midnight, 6 am, noon, 6 pm
+  var day=function(n,m,nn,e){var st=[n,m,nn,e,n],hrs=d.getHours()+d.getMinutes()/60,i=Math.floor(hrs/6),t=(hrs-i*6)/6,
+    A=parseInt(st[i].slice(1),16),B=parseInt(st[i+1].slice(1),16),ch=function(sh){return Math.round(((A>>sh)&255)*(1-t)+((B>>sh)&255)*t)};
+    return "#"+((1<<24)|(ch(16)<<16)|(ch(8)<<8)|ch(0)).toString(16).slice(1)};
+  if($("todOn").checked)dc=day($("todNight").value,$("todMorn").value,$("todNoon").value,$("todEve").value);
   pv.style.color=dc;
   ["todNight","todMorn","todNoon","todEve"].forEach(function(k){$(k).disabled=!$("todOn").checked});$("digitCol").disabled=$("todOn").checked;
+  ["bgNight","bgMorn","bgNoon","bgEve"].forEach(function(k){$(k).disabled=!$("bgTodOn").checked});$("bgCol").disabled=$("bgTodOn").checked;
   ["musicSens","musicKnock","musicPulse"].forEach(function(k){$(k+"V").textContent=$(k).value+"%";$(k).disabled=!$("music").checked});
   $("musicStyle").disabled=$("musicMethod").disabled=$("musicTiming").disabled=!$("music").checked;
   $("secBarHV").textContent=$("secBarH").value+"%";$("ambientStrV").textContent=$("ambientStr").value+"%";
   $("secBarH").disabled=!$("secBar").checked;$("ambientStr").disabled=!$("ambient").checked;
   var bar=$("pvBar");bar.style.display=$("secBar").checked?"block":"none";bar.style.background=dc;
   bar.style.height=Math.max(2,pv.clientHeight*parseInt($("secBarH").value,10)/100)+"px";bar.style.width=((d.getSeconds()+1)/60*100)+"%";
-  var bg=$("bgCol").value;
+  var bg=$("bgTodOn").checked?day($("bgNight").value,$("bgMorn").value,$("bgNoon").value,$("bgEve").value):$("bgCol").value;
   if($("glow").checked){
     var c=$("glowPmCol").value;if(!pm)c=$("glowAmCol").value;
     var a=parseInt($("glowStr").value,10)/100,rgb=parseInt(c.slice(1),16);

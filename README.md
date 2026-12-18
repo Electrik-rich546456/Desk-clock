@@ -21,6 +21,7 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 ## Effects
 
 - **Colour through the day:** the digits blend smoothly between four colours: night (midnight), morning (6 am), midday and evening (6 pm).
+- **Background through the day:** the background can blend between its own four colours the same way (defaults: black at midnight, dark blue at 6 am, light at noon, dark amber at 6 pm).
 - **Smooth digit changes:** segments fade in and out instead of switching.
 - **Seconds bar:** a thin line along the bottom edge that fills up over each minute.
 - **Portrait:** an orientation setting with hours above minutes and the colon between them.

@@ -38,6 +38,8 @@ public final class Prefs {
     public static final String TOD_NOON = "todNoon";      // 12:00
     public static final String TOD_EVE = "todEve";        // 18:00
     public static final String TOD_NIGHT = "todNight";    // 00:00
+    public static final String BG_TOD_ON = "bgTodOn";     // background colour changes through the day
+    public static final String BG_MORN = "bgMorn", BG_NOON = "bgNoon", BG_EVE = "bgEve", BG_NIGHT = "bgNight";
     public static final String FADE = "fade";             // segments fade when a digit changes
     public static final String SECBAR = "secBar";         // seconds bar along the bottom
     public static final String SECBAR_H = "secBarH";      // its thickness, % of screen height
@@ -78,7 +80,8 @@ public final class Prefs {
     public final int orient;
     public final int autoMin, autoMax, manualBri;
     public final float darkLux, brightLux;
-    public final boolean webOn, chgOn, glow, autoUpdate, todOn, fade, secBar, ambient;
+    public final boolean webOn, chgOn, glow, autoUpdate, todOn, fade, secBar, ambient, bgTodOn;
+    public final int bgMorn, bgNoon, bgEve, bgNight;
     public final int todMorn, todNoon, todEve, todNight, secBarH, ambientStr;
     public final boolean music;
     public final int musicSens, musicKnock, musicPulse, musicStyle, musicMethod, musicTiming;
@@ -122,6 +125,11 @@ public final class Prefs {
         todNoon = p.getInt(TOD_NOON, 0xFFFFFFFF);    // midday white
         todEve = p.getInt(TOD_EVE, 0xFFFFB347);      // evening amber
         todNight = p.getInt(TOD_NIGHT, 0xFF4DA3FF);  // night blue
+        bgTodOn = p.getBoolean(BG_TOD_ON, false);
+        bgNight = p.getInt(BG_NIGHT, 0xFF000000);    // black at night
+        bgMorn = p.getInt(BG_MORN, 0xFF14202E);      // dark dawn blue
+        bgNoon = p.getInt(BG_NOON, 0xFFD0DDD0);      // light by day
+        bgEve = p.getInt(BG_EVE, 0xFF2E1A0E);        // dark warm evening
         fade = p.getBoolean(FADE, true);
         music = p.getBoolean(MUSIC, false);
         musicSens = clamp(p.getInt(MUSIC_SENS, 50), 1, 100);
@@ -176,9 +184,17 @@ public final class Prefs {
 
     /** Digit colour right now: the fixed colour, or blended through the day (00, 06, 12, 18 h). */
     public int digitColourNow(java.util.Calendar now) {
-        if (!todOn) return digitCol;
+        return todOn ? throughDay(now, todNight, todMorn, todNoon, todEve) : digitCol;
+    }
+
+    /** Background colour right now: the fixed colour, or blended through the day the same way. */
+    public int bgColourNow(java.util.Calendar now) {
+        return bgTodOn ? throughDay(now, bgNight, bgMorn, bgNoon, bgEve) : bgCol;
+    }
+
+    private static int throughDay(java.util.Calendar now, int night, int morn, int noon, int eve) {
         float hours = now.get(java.util.Calendar.HOUR_OF_DAY) + now.get(java.util.Calendar.MINUTE) / 60f;
-        int[] stops = {todNight, todMorn, todNoon, todEve, todNight};
+        int[] stops = {night, morn, noon, eve, night};
         int i = (int) (hours / 6f);
         float t = (hours - i * 6f) / 6f;
         return blend(stops[i], stops[i + 1], t);

@@ -167,7 +167,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
 
     private void applyPrefs() {
         prefs = Prefs.load(this);
-        clock.setColours(prefs.digitColourNow(Calendar.getInstance()), prefs.bgCol);
+        clock.setColours(prefs.digitColourNow(Calendar.getInstance()), prefs.bgColourNow(Calendar.getInstance()));
         clock.setGlow(prefs.glow, prefs.glowAmCol, prefs.glowPmCol, prefs.glowStr);
         clock.setLabel(prefs.lblX, prefs.lblY, prefs.lblSize);
         clock.setDigitLayout(prefs.digX, prefs.digY, prefs.digSize);
@@ -217,7 +217,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
         d[2] = m / 10;
         d[3] = m % 10;
         boolean colon = !prefs.blink || now.get(Calendar.SECOND) % 2 == 0;
-        clock.setColours(prefs.digitColourNow(now), prefs.bgCol);   // changes through the day if that's on
+        clock.setColours(prefs.digitColourNow(now), prefs.bgColourNow(now));   // changes through the day if that's on
         clock.setTime(d, colon, ampm, h >= 12, now.get(Calendar.SECOND));
 
         // Nudge the digits a few pixels each minute to spread AMOLED wear.
