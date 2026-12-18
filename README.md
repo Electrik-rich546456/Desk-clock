@@ -18,6 +18,25 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 - Both settings screens fold up: tap a card's title to open or close it, and which ones are open is remembered. On the phone, colour pickers stay folded until you tap them.
 - Back button does nothing. Runs on Android 4.1 and up with no extra libraries.
 
+## Clock styles
+
+Settings → **Clock style** → "How the time looks" (on the phone or the web page):
+
+![The nine clock styles](docs/clock-styles.png)
+
+*Top: seven-segment, modern thin, bold. Middle: dot matrix, nixie tubes, flip clock. Bottom: neon, analogue, words. (Pictures from the web page's preview.)*
+
+- **Seven-segment:** the original look.
+- **Modern thin** and **Bold:** large modern fonts; digits cross-fade when they change.
+- **Dot matrix (LED):** round LEDs that fade on and off one by one.
+- **Nixie tubes:** each digit in a glass tube with a fine mesh, glowing like a neon wire.
+- **Flip clock:** split cards; the top flap falls to show the new number.
+- **Neon:** glowing outlined digits.
+- **Analogue:** clock face with hour, minute and (optional) second hand.
+- **Words:** "twenty-three minutes / past / ten", "quarter / to / eleven", "ten / o'clock".
+
+Every style uses your digit and background colours (including through the day), the digit position and size, the AM/PM label, battery gauge, glow and music movement. In the seven digit styles each digit moves on its own; analogue and words move as one. **Show the unlit parts** adds faint unlit segments or LEDs, all ten numerals inside each nixie tube, or the numbers 12/3/6/9 on the analogue face. **Analogue: second hand** can be turned off.
+
 ## Effects
 
 - **Colour through the day:** the digits blend smoothly between four colours: night (midnight), morning (6 am), midday and evening (6 pm).
