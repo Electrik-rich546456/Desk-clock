@@ -83,6 +83,12 @@ section.shut>*:not(h2){display:none}
 <div class="btns"><button type="button" class="g" onclick="allColoursDefault()">All colours back to default</button></div>
 <p class="intro" style="padding:0 0 8px">&#8634; beside a colour puts just that one back to its default.</p></section>
 
+<section><h2>Clock style</h2>
+<div class="r"><label for="face">How the time looks<small>The preview above shows it. Analogue and Words use the digit position and size too</small></label><select id="face"><option value="0">Seven-segment</option><option value="1">Modern thin</option><option value="2">Bold</option><option value="3">Dot matrix (LED)</option><option value="4">Nixie tubes</option><option value="5">Flip clock</option><option value="6">Neon</option><option value="7">Analogue</option><option value="8">Words</option></select></div>
+<div class="r"><label for="faceGhost">Show the unlit parts<small>Faint unlit segments / LEDs, all ten numerals inside a nixie tube, numbers on the analogue face</small></label><input type="checkbox" id="faceGhost"></div>
+<div class="r"><label for="faceSecHand">Analogue: second hand</label><input type="checkbox" id="faceSecHand"></div>
+</section>
+
 <section><h2>Effects</h2>
 <div class="r"><label for="fade">Smooth digit changes<small>Segments fade instead of switching</small></label><input type="checkbox" id="fade"></div>
 <div class="r"><label for="secBar">Seconds bar<small>A thin line along the bottom that fills up each minute</small></label><input type="checkbox" id="secBar"></div>
@@ -174,7 +180,7 @@ section.shut>*:not(h2){display:none}
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["digitCol","bgCol","bgTodOn","bgNight","bgMorn","bgNoon","bgEve","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","musicTiming","battOn","battPos","battSize","digX","digY","digSize"];
+var ids=["face","faceGhost","faceSecHand","digitCol","bgCol","bgTodOn","bgNight","bgMorn","bgNoon","bgEve","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","musicTiming","battOn","battPos","battSize","digX","digY","digSize"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -228,7 +234,7 @@ function labels(){
   $("secBarH").disabled=!$("secBar").checked;$("ambientStr").disabled=!$("ambient").checked;
   var bar=$("pvBar");bar.style.display=$("secBar").checked?"block":"none";bar.style.background=dc;
   bar.style.height=Math.max(2,pv.clientHeight*parseInt($("secBarH").value,10)/100)+"px";bar.style.width=((d.getSeconds()+1)/60*100)+"%";
-  var bg=$("bgTodOn").checked?day($("bgNight").value,$("bgMorn").value,$("bgNoon").value,$("bgEve").value):$("bgCol").value;
+  var bg=pvBg=$("bgTodOn").checked?day($("bgNight").value,$("bgMorn").value,$("bgNoon").value,$("bgEve").value):$("bgCol").value;
   if($("glow").checked){
     var c=$("glowPmCol").value;if(!pm)c=$("glowAmCol").value;
     var a=parseInt($("glowStr").value,10)/100,rgb=parseInt(c.slice(1),16);
@@ -249,6 +255,50 @@ function labels(){
   ["chgStop","chgStart"].forEach(function(k){$(k).disabled=!$("chgOn").checked||!S.chgSupported});
 }
 // ---- Preview drawn exactly like the phone (same seven-segment shapes, sizes and positions) ----
+// ---- other clock styles, drawn the same way as on the phone
+var pvBg="#000000";
+var DOTS=[[14,17,19,21,25,17,14],[4,12,4,4,4,4,14],[14,17,1,2,4,8,31],[31,2,4,2,1,17,14],[2,6,10,18,31,2,2],[31,16,30,1,1,17,14],[6,8,16,30,17,17,14],[31,1,2,4,8,8,8],[14,17,17,14,17,17,14],[14,17,17,15,1,2,12]];
+function glyphOf(v){return v>=0&&v<=9?String(v):v===-2?"-":""}
+function mix(a,b,t){var A=parseInt(a.slice(1),16),B=parseInt(b.slice(1),16),f=function(s){return Math.round(((A>>s)&255)*(1-t)+((B>>s)&255)*t)};return "rgb("+f(16)+","+f(8)+","+f(0)+")"}
+function fitFont(c,weight,family,oy,dh,fh){c.font=weight+" 100px "+family;var m=c.measureText("8"),ht=(m.actualBoundingBoxAscent||72)+(m.actualBoundingBoxDescent||0);
+  var size=100*dh*fh/ht,asc=(m.actualBoundingBoxAscent||72)*size/100,desc=(m.actualBoundingBoxDescent||0)*size/100;
+  c.font=weight+" "+size+"px "+family;return {size:size,base:oy+(dh-(asc+desc))/2+asc}}
+var SANS="Roboto,'Droid Sans',Arial,sans-serif",COND="'Roboto Condensed','Arial Narrow',"+SANS;
+function neonText(c,g,cx,base,size,col){c.lineJoin="round";c.lineCap="round";c.strokeStyle=col;
+  [[0.04,0.11],[0.025,0.2],[0.015,0.43]].forEach(function(p){c.globalAlpha=p[1];c.lineWidth=size*p[0];c.strokeText(g,cx,base)});
+  c.globalAlpha=1;c.strokeStyle=mix(col,"#ffffff",0.55);c.lineWidth=size*0.012;c.strokeText(g,cx,base)}
+function pvDigit(c,face,v,ox,oy,dw,dh,col,bg,ghost){
+  c.save();c.textAlign="center";var g=glyphOf(v),cx=ox+dw/2;
+  if(face===0){if(ghost){c.globalAlpha=0.08;digit(c,8,ox,oy,dw,dh);c.globalAlpha=1}c.fillStyle=col;digit(c,v,ox,oy,dw,dh)}
+  else if(face===1||face===2){var f=fitFont(c,face===1?"100":"bold",face===1?SANS:COND,oy,dh,0.94);c.fillStyle=col;c.fillText(g,cx,f.base)}
+  else if(face===6){var f6=fitFont(c,"300",SANS,oy,dh,0.86);neonText(c,g,cx,f6.base,f6.size,col)}
+  else if(face===3){var rows=v>=0&&v<=9?DOTS[v]:v===-2?[0,0,0,31,0,0,0]:[0,0,0,0,0,0,0],p=Math.min(dw/5,dh/7),r=p*0.38,x0=ox+(dw-p*5)/2+p/2,y0=oy+(dh-p*7)/2+p/2;c.fillStyle=col;
+    for(var ry=0;ry<7;ry++)for(var cl=0;cl<5;cl++){var on=rows[ry]&(16>>cl);if(!on&&!ghost)continue;c.globalAlpha=on?1:0.08;c.beginPath();c.arc(x0+cl*p,y0+ry*p,r,0,7);c.fill()}}
+  else if(face===4){var pad=dw*0.1;c.fillStyle=mix(bg,"#000000",0.35);c.globalAlpha=0.6;rrect(c,ox-pad,oy-pad,dw+2*pad,dh+2*pad,dw*0.35);c.fill();
+    c.globalAlpha=0.18;c.strokeStyle=col;c.lineWidth=Math.max(1,dw*0.02);c.stroke();c.globalAlpha=0.06;c.lineWidth=1;
+    for(var mx=ox-pad+dw*0.12;mx<ox+dw+pad;mx+=dw*0.12){c.beginPath();c.moveTo(mx,oy);c.lineTo(mx,oy+dh);c.stroke()}
+    var f4=fitFont(c,"300",SANS,oy,dh,0.82);if(ghost){c.globalAlpha=0.07;c.lineWidth=f4.size*0.01;for(var n=0;n<=9;n++)c.strokeText(String(n),cx,f4.base)}
+    c.globalAlpha=1;neonText(c,g,cx,f4.base,f4.size,col)}
+  else if(face===5){var lum=(function(){var B=parseInt(bg.slice(1),16);return(((B>>16)&255)*0.3+((B>>8)&255)*0.59+(B&255)*0.11)/255})();
+    c.fillStyle=mix(bg,lum<0.5?"#ffffff":"#000000",0.13);rrect(c,ox,oy,dw,dh,dw*0.08);c.fill();
+    var f5=fitFont(c,"bold",COND,oy,dh,0.7);c.fillStyle=col;c.fillText(g,cx,f5.base);c.fillStyle=bg;c.fillRect(ox,oy+dh/2-dh*0.008,dw,dh*0.016)}
+  c.restore()}
+function rrect(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+function pvAnalogue(c,x,y,size,hh,mm,ss,col,ghost){var cx=x+size/2,cy=y+size/2,R=size/2;c.save();c.strokeStyle=col;c.fillStyle=col;c.lineCap="round";
+  for(var k=0;k<60;k++){var hr=k%5===0,a=k*Math.PI/30,r1=R*(hr?0.86:0.92),r2=R*0.97;c.lineWidth=R*(hr?0.035:0.012);c.globalAlpha=hr?0.9:0.43;
+    c.beginPath();c.moveTo(cx+Math.sin(a)*r1,cy-Math.cos(a)*r1);c.lineTo(cx+Math.sin(a)*r2,cy-Math.cos(a)*r2);c.stroke()}
+  c.globalAlpha=1;if(ghost){c.font="300 "+(R*0.2)+"px "+SANS;c.textAlign="center";c.textBaseline="middle";c.globalAlpha=0.8;
+    ["12","3","6","9"].forEach(function(n,k){var a=k*Math.PI/2;c.fillText(n,cx+Math.sin(a)*R*0.7,cy-Math.cos(a)*R*0.7)});c.globalAlpha=1}
+  var sec=$("faceSecHand").checked?ss:0,hand=function(deg,len,wd){var a=deg*Math.PI/180;c.lineWidth=wd;c.beginPath();c.moveTo(cx-Math.sin(a)*len*0.12,cy+Math.cos(a)*len*0.12);c.lineTo(cx+Math.sin(a)*len,cy-Math.cos(a)*len);c.stroke()};
+  hand(((hh%12)+mm/60)*30,R*0.52,R*0.07);hand((mm+sec/60)*6,R*0.8,R*0.045);
+  if($("faceSecHand").checked){c.strokeStyle=mix(col,"#ffffff",0.35);hand(sec*6,R*0.86,R*0.015)}
+  c.beginPath();c.arc(cx,cy,R*0.05,0,7);c.fill();c.restore()}
+var NUMW=["twelve","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","quarter","sixteen","seventeen","eighteen","nineteen","twenty"];
+function minWords(m){if(m===15)return "quarter";if(m===30)return "half";var w=m<=20?NUMW[m]:"twenty-"+NUMW[m-20];if(m===20)w="twenty";return m%5===0?w:w+(m===1?" minute":" minutes")}
+function timeWords(h,m){h%=12;if(m===0)return [NUMW[h],"o'clock"];if(m<=30)return [minWords(m),"past",NUMW[h]];return [minWords(60-m),"to",NUMW[(h+1)%12]]}
+function pvWords(c,x,y,bw,bh,hh,mm,col){var L=timeWords(hh,mm);c.save();c.textAlign="center";c.fillStyle=col;c.font="300 100px "+SANS;
+  var wd=1;L.forEach(function(l){wd=Math.max(wd,c.measureText(l).width)});var size=Math.min(100*bw/wd,bh/(L.length*1.18)),lh=size*1.18,top=y+(bh-lh*L.length)/2;
+  L.forEach(function(l,k){var sm=l==="past"||l==="to"||l==="o'clock";c.font="300 "+(sm?size*0.6:size)+"px "+SANS;c.fillText(l,x+bw/2,top+lh*(k+0.8))});c.restore()}
 var DIGIT_H=1.85,GAP=0.22,COLON_W=0.45,SEG_T=0.19,SEG_GAP=0.025,MASK=[0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F],digBox=null;
 function drawPv(d,col){
   var cv=$("pvC"),pv=$("pv"),W=pv.clientWidth,H=pv.clientHeight,r=window.devicePixelRatio||1;
@@ -265,12 +315,24 @@ function drawPv(d,col){
   var first=dg[0]===-1,shownW=(first&&!keep?fullW-1-GAP:fullW)*dw;
   var x=Math.max(0,Math.min(W-shownW,W*parseInt($("digX").value,10)/100-shownW/2));
   var y=Math.max(0,Math.min(H-dh,H*parseInt($("digY").value,10)/100-dh/2));
+  var face=parseInt($("face").value,10)||0,ghost=$("faceGhost").checked,bgc=pvBg||"#000000";
+  if(face===7||face===8){                       // analogue / words fill an area
+    var size=Math.min(W,H)*0.92*parseInt($("digSize").value,10)/100;
+    var bw=face===8?W*0.94*parseInt($("digSize").value,10)/100:size,bh=face===8?H*0.8*parseInt($("digSize").value,10)/100:size;
+    var fx=Math.max(0,Math.min(W-bw,W*parseInt($("digX").value,10)/100-bw/2)),fy=Math.max(0,Math.min(H-bh,H*parseInt($("digY").value,10)/100-bh/2));
+    digBox={x:fx,y:fy,w:bw,h:bh};
+    if(face===7)pvAnalogue(c,fx,fy,size,hh,mm,d.getSeconds(),col,ghost);else pvWords(c,fx,fy,bw,bh,hh,mm,col);
+  } else {
   digBox={x:x,y:y,w:shownW,h:dh};
   for(var i=0;i<4;i++){
     if(i===0&&first){if(keep)x+=dw*(1+GAP);continue}
-    digit(c,dg[i],x,y,dw,dh);x+=dw;
-    if(i===1){x+=dw*GAP;if(colon){var s=dw*SEG_T,cx=x+dw*COLON_W/2;c.fillRect(cx-s/2,y+dh*0.3-s/2,s,s);c.fillRect(cx-s/2,y+dh*0.7-s/2,s,s)}x+=dw*(COLON_W+GAP)}
+    pvDigit(c,face,dg[i],x,y,dw,dh,col,bgc,ghost);x+=dw;
+    if(i===1){x+=dw*GAP;if(colon){var s=dw*SEG_T,cx=x+dw*COLON_W/2;c.fillStyle=col;
+      if(face===0){c.fillRect(cx-s/2,y+dh*0.3-s/2,s,s);c.fillRect(cx-s/2,y+dh*0.7-s/2,s,s)}
+      else{var rr=s*(face===1||face===6?0.32:0.45);[0.3,0.7].forEach(function(f){c.beginPath();c.arc(cx,y+dh*f,rr,0,7);c.fill()})}}
+      x+=dw*(COLON_W+GAP)}
     else if(i<3)x+=dw*GAP;
+  }
   }
   if($("battOn").checked&&S.battPct>=0)battery(c,W,H,col);
 }

@@ -302,6 +302,9 @@ public final class WebServer {
         j.put(Prefs.MUSIC_STYLE, p.musicStyle);
         j.put(Prefs.MUSIC_METHOD, p.musicMethod);
         j.put(Prefs.MUSIC_TIMING, p.musicTiming);
+        j.put(Prefs.FACE, p.face);
+        j.put(Prefs.FACE_GHOST, p.faceGhost);
+        j.put(Prefs.FACE_SECHAND, p.faceSecHand);
         j.put("bpm", AudioReactor.bpm);
         j.put("beatConf", Math.round(AudioReactor.beatConf * 100));
         j.put("lvBass", AudioReactor.meter(AudioReactor.hitBass));
@@ -381,6 +384,9 @@ public final class WebServer {
         if (j.has(Prefs.MUSIC_SENS)) e.putInt(Prefs.MUSIC_SENS, Prefs.clamp(j.optInt(Prefs.MUSIC_SENS), 1, 100));
         if (j.has(Prefs.MUSIC_KNOCK)) e.putInt(Prefs.MUSIC_KNOCK, Prefs.clamp(j.optInt(Prefs.MUSIC_KNOCK), 1, 100));
         if (j.has(Prefs.MUSIC_METHOD)) e.putInt(Prefs.MUSIC_METHOD, Prefs.clamp(j.optInt(Prefs.MUSIC_METHOD), 0, 2));
+        if (j.has(Prefs.FACE)) e.putInt(Prefs.FACE, Prefs.clamp(j.optInt(Prefs.FACE), 0, Prefs.FACE_NAMES.length - 1));
+        if (j.has(Prefs.FACE_GHOST)) e.putBoolean(Prefs.FACE_GHOST, j.optBoolean(Prefs.FACE_GHOST));
+        if (j.has(Prefs.FACE_SECHAND)) e.putBoolean(Prefs.FACE_SECHAND, j.optBoolean(Prefs.FACE_SECHAND));
         if (j.has(Prefs.MUSIC_TIMING)) e.putInt(Prefs.MUSIC_TIMING, Prefs.clamp(j.optInt(Prefs.MUSIC_TIMING), 0, 2));
         if (j.has(Prefs.MUSIC_STYLE)) e.putInt(Prefs.MUSIC_STYLE, Prefs.clamp(j.optInt(Prefs.MUSIC_STYLE), 0, 6));
         if (j.has(Prefs.MUSIC_PULSE)) e.putInt(Prefs.MUSIC_PULSE, Prefs.clamp(j.optInt(Prefs.MUSIC_PULSE), 0, 100));

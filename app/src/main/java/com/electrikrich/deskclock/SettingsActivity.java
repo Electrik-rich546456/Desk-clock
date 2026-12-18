@@ -141,6 +141,16 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         hint("Each colour also has a \"Default colour\" button when you tap it open. "
                 + "\"All colours\" includes the AM / PM glow colours.");
 
+        // ---- Clock style ----
+        card("Clock style", true);
+        spinner("How the time looks", Prefs.FACE, Prefs.FACE_NAMES, p.face);
+        hint("Seven-segment, Modern thin, Bold, Dot matrix, Nixie tubes, Flip clock and Neon use the digit position, "
+                + "size, colours and music movement as before. Analogue and Words use the same position and size; "
+                + "with music on they move as one.");
+        toggle("Show the unlit parts", "Faint unlit segments / LEDs, all ten numerals inside a nixie tube, "
+                + "numbers on the analogue face", Prefs.FACE_GHOST, p.faceGhost);
+        toggle("Analogue: second hand", null, Prefs.FACE_SECHAND, p.faceSecHand);
+
         // ---- Clock face ----
         card("Clock face", false);
         slider("Digits across", "Centre of the digits. 50 = middle, lower moves them left", Prefs.DIG_X, p.digX, 0, 100, "%");

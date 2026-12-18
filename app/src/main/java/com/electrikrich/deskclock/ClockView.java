@@ -43,6 +43,7 @@ public class ClockView extends View {
     // time
     private final int[] digits = {-2, -2, -2, -2};   // -1 = blank, -2 = dash
     private final int[] prevMask = new int[4];
+    private final int[] prevDigit = {-2, -2, -2, -2};    // what each digit showed before (for cross-fades and flips)
     private final long[] fadeStart = new long[4];
     private boolean colonOn = true;
     private int amPm = 0;                            // 0 = none, 1 = AM, 2 = PM
@@ -57,6 +58,20 @@ public class ClockView extends View {
     private int secBarH = 1;
     private boolean ambientOn = false;
     private int ambientStr = 25;
+
+    // clock style: how the time is drawn
+    public static final int FACE_SEGMENT = 0, FACE_THIN = 1, FACE_BOLD = 2, FACE_DOTS = 3, FACE_NIXIE = 4,
+            FACE_FLIP = 5, FACE_NEON = 6, FACE_ANALOGUE = 7, FACE_WORDS = 8;
+    private int face = FACE_SEGMENT;
+    private boolean ghost = false;       // show the unlit parts faintly (segments, dots, nixie numerals, clock numbers)
+    private boolean secHand = true;      // analogue: second hand
+    private final Paint facePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Rect tb = new android.graphics.Rect();
+    private final Typeface tfThin = Typeface.create("sans-serif-thin", Typeface.NORMAL);
+    private final Typeface tfLight = Typeface.create("sans-serif-light", Typeface.NORMAL);
+    private final Typeface tfBold = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+    private String wordsNow = "", wordsPrev = "";
+    private long wordsFade = 0;
 
     // AM/PM label
     private int lblX = 88, lblY = 88, lblSize = 12;
@@ -331,6 +346,15 @@ public class ClockView extends View {
 
     // ------------------------------------------------------------------ settings
 
+    public void setFace(int style, boolean showGhost, boolean secondHand) {
+        if (style != face || showGhost != ghost || secondHand != secHand) {
+            face = style;
+            ghost = showGhost;
+            secHand = secondHand;
+            invalidate();
+        }
+    }
+
     public void setColours(int digit, int background) {
         if (digit != digitColour || background != bgColour) {
             digitColour = digit;
@@ -420,6 +444,7 @@ public class ClockView extends View {
         for (int i = 0; i < 4; i++) {
             if (digits[i] != d[i]) {
                 prevMask[i] = maskOf(digits[i]);
+                prevDigit[i] = digits[i];
                 fadeStart[i] = fadeOn ? now : 0;
                 digits[i] = d[i];
                 changed = true;
@@ -430,7 +455,7 @@ public class ClockView extends View {
         isPm = pm;
         if (sec != seconds) {
             seconds = sec;
-            if (secBarOn || ambientOn) changed = true;   // these move every second
+            if (secBarOn || ambientOn || (face == FACE_ANALOGUE && secHand)) changed = true;   // these move every second
         }
         if (changed) invalidate();
     }
@@ -465,7 +490,8 @@ public class ClockView extends View {
             canvas.save();
             canvas.scale(swell, swell, w / 2f, h / 2f);
         }
-        if (h > w * 1.1f) animating = drawPortrait(canvas, w, h);
+        if (face == FACE_ANALOGUE || face == FACE_WORDS) animating = drawWholeFace(canvas, w, h);
+        else if (h > w * 1.1f) animating = drawPortrait(canvas, w, h);
         else animating = drawLandscape(canvas, w, h);
         if (swelled) canvas.restore();
 
@@ -562,7 +588,17 @@ public class ClockView extends View {
 
     private void square(Canvas c, float cx, float cy, float s) {
         segPaint.setColor(digitColour);
-        c.drawRect(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2, segPaint);
+        switch (face) {
+            case FACE_SEGMENT: c.drawRect(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2, segPaint); break;
+            case FACE_THIN: case FACE_NEON: c.drawCircle(cx, cy, s * 0.32f, segPaint); break;
+            case FACE_NIXIE:
+                segPaint.setAlpha(60);
+                c.drawCircle(cx, cy, s * 0.6f, segPaint);
+                segPaint.setColor(digitColour);
+                c.drawCircle(cx, cy, s * 0.3f, segPaint);
+                break;
+            default: c.drawCircle(cx, cy, s * 0.45f, segPaint); break;
+        }
     }
 
     /** Draw digit i at (ox, oy), fading segments that are turning on or off. Returns true if still fading. */
@@ -593,7 +629,27 @@ public class ClockView extends View {
         return r;
     }
 
+    /** 0..1 progress of digit i's change animation (fade, flip...). */
+    private float changeT(int i) {
+        if (fadeStart[i] == 0) return 1f;
+        float t = (SystemClock.uptimeMillis() - fadeStart[i]) / (float) (face == FACE_FLIP ? FLIP_MS : FADE_MS);
+        if (t >= 1f) { fadeStart[i] = 0; return 1f; }
+        return t;
+    }
+
     private boolean drawDigitAt(Canvas c, int i, float ox, float oy, float dw, float dh) {
+        switch (face) {
+            case FACE_THIN: return drawTextDigit(c, i, ox, oy, dw, dh, tfThin, false);
+            case FACE_BOLD: return drawTextDigit(c, i, ox, oy, dw, dh, tfBold, false);
+            case FACE_NEON: return drawTextDigit(c, i, ox, oy, dw, dh, tfLight, true);
+            case FACE_DOTS: return drawDotDigit(c, i, ox, oy, dw, dh);
+            case FACE_NIXIE: return drawNixieDigit(c, i, ox, oy, dw, dh);
+            case FACE_FLIP: return drawFlipDigit(c, i, ox, oy, dw, dh);
+            default: return drawSegDigit(c, i, ox, oy, dw, dh);
+        }
+    }
+
+    private boolean drawSegDigit(Canvas c, int i, float ox, float oy, float dw, float dh) {
         int now = maskOf(digits[i]);
         int old = prevMask[i];
         float t = 1f;
@@ -611,6 +667,7 @@ public class ClockView extends View {
             boolean on = (now & (1 << bit)) != 0;
             boolean was = (old & (1 << bit)) != 0 && t < 1f;
             float a = on ? (was ? 1f : e) : (was ? 1f - e : 0f);
+            if (ghost) a = Math.max(a, GHOST);              // unlit segments faintly visible
             if (a <= 0.003f) continue;
             segPaint.setColor(digitColour);
             segPaint.setAlpha(Math.round(Color.alpha(digitColour) * a));
@@ -625,6 +682,322 @@ public class ClockView extends View {
             }
         }
         return t < 1f;
+    }
+
+    // ------------------------------------------------------------------ other clock styles
+
+    private static final float GHOST = 0.08f;
+    private static final long FLIP_MS = 600;
+
+    private static String glyph(int v) { return v >= 0 && v <= 9 ? String.valueOf(v) : v == -2 ? "-" : ""; }
+
+    /** Text size that makes "8" fill the box height (fh of dh), and the baseline that centres it. */
+    private float[] fitText(Typeface tf, float oy, float dh, float fh) {
+        facePaint.setTypeface(tf);
+        facePaint.setTextSize(100f);
+        facePaint.getTextBounds("8", 0, 1, tb);
+        float size = 100f * dh * fh / Math.max(1, tb.height());
+        float top = tb.top * size / 100f, bot = tb.bottom * size / 100f;
+        return new float[]{size, oy + (dh - (bot - top)) / 2f - top};
+    }
+
+    private static float ease(float t) { return t * t * (3f - 2f * t); }
+
+    /** Modern / bold / neon: a font, cross-fading old to new. */
+    private boolean drawTextDigit(Canvas c, int i, float ox, float oy, float dw, float dh, Typeface tf, boolean neon) {
+        float t = changeT(i), e = ease(t);
+        float[] fit = fitText(tf, oy, dh, neon ? 0.86f : 0.94f);
+        facePaint.setTextSize(fit[0]);
+        facePaint.setTextAlign(Paint.Align.CENTER);
+        float cx = ox + dw / 2f;
+        if (t < 1f) textGlyph(c, glyph(prevDigit[i]), cx, fit[1], 1f - e, neon, fit[0]);
+        textGlyph(c, glyph(digits[i]), cx, fit[1], t < 1f ? e : 1f, neon, fit[0]);
+        return t < 1f;
+    }
+
+    private void textGlyph(Canvas c, String g, float cx, float base, float alpha, boolean neon, float size) {
+        if (g.isEmpty() || alpha <= 0.003f) return;
+        int a0 = Color.alpha(digitColour);
+        if (neon) {
+            // a glowing tube: wide faint strokes, then the bright core
+            facePaint.setStyle(Paint.Style.STROKE);
+            facePaint.setStrokeJoin(Paint.Join.ROUND);
+            facePaint.setStrokeCap(Paint.Cap.ROUND);
+            float[] widths = {0.16f, 0.10f, 0.06f};
+            int[] alphas = {28, 50, 110};
+            for (int k = 0; k < 3; k++) {
+                facePaint.setColor(digitColour);
+                facePaint.setAlpha(Math.round(alphas[k] * alpha));
+                facePaint.setStrokeWidth(size * widths[k] * 0.25f);
+                c.drawText(g, cx, base, facePaint);
+            }
+            facePaint.setColor(blendWhite(digitColour, 0.55f));
+            facePaint.setAlpha(Math.round(255 * alpha));
+            facePaint.setStrokeWidth(size * 0.012f);
+            c.drawText(g, cx, base, facePaint);
+            facePaint.setStyle(Paint.Style.FILL);
+        } else {
+            facePaint.setStyle(Paint.Style.FILL);
+            facePaint.setColor(digitColour);
+            facePaint.setAlpha(Math.round(a0 * alpha));
+            c.drawText(g, cx, base, facePaint);
+        }
+    }
+
+    private static int blendWhite(int col, float t) { return Prefs.blend(col, 0xFFFFFFFF, t); }
+
+    // 5 x 7 LED font, rows top to bottom, 5 bits each (left = 16)
+    private static final int[][] DOT5X7 = {
+            {14, 17, 19, 21, 25, 17, 14}, {4, 12, 4, 4, 4, 4, 14}, {14, 17, 1, 2, 4, 8, 31},
+            {31, 2, 4, 2, 1, 17, 14}, {2, 6, 10, 18, 31, 2, 2}, {31, 16, 30, 1, 1, 17, 14},
+            {6, 8, 16, 30, 17, 17, 14}, {31, 1, 2, 4, 8, 8, 8}, {14, 17, 17, 14, 17, 17, 14},
+            {14, 17, 17, 15, 1, 2, 12}};
+    private static final int[] DOT_DASH = {0, 0, 0, 31, 0, 0, 0};
+    private static final int[] DOT_BLANK = {0, 0, 0, 0, 0, 0, 0};
+
+    private static int[] dots(int v) { return v >= 0 && v <= 9 ? DOT5X7[v] : v == -2 ? DOT_DASH : DOT_BLANK; }
+
+    /** Dot matrix: round LEDs, each fading on or off. */
+    private boolean drawDotDigit(Canvas c, int i, float ox, float oy, float dw, float dh) {
+        float t = changeT(i), e = ease(t);
+        int[] now = dots(digits[i]), old = dots(prevDigit[i]);
+        float pitch = Math.min(dw / 5f, dh / 7f), r = pitch * 0.38f;
+        float x0 = ox + (dw - pitch * 5f) / 2f + pitch / 2f, y0 = oy + (dh - pitch * 7f) / 2f + pitch / 2f;
+        int a0 = Color.alpha(digitColour);
+        for (int row = 0; row < 7; row++) {
+            for (int col = 0; col < 5; col++) {
+                int bit = 16 >> col;
+                boolean on = (now[row] & bit) != 0, was = (old[row] & bit) != 0 && t < 1f;
+                float a = on ? (was ? 1f : e) : (was ? 1f - e : 0f);
+                if (ghost) a = Math.max(a, GHOST);
+                if (a <= 0.003f) continue;
+                segPaint.setColor(digitColour);
+                segPaint.setAlpha(Math.round(a0 * a));
+                c.drawCircle(x0 + col * pitch, y0 + row * pitch, r, segPaint);
+            }
+        }
+        return t < 1f;
+    }
+
+    /** Nixie tube: glass tube, faint stacked numerals, the lit one glowing. */
+    private boolean drawNixieDigit(Canvas c, int i, float ox, float oy, float dw, float dh) {
+        float t = changeT(i), e = ease(t);
+        float pad = dw * 0.10f;
+        rf.set(ox - pad, oy - pad, ox + dw + pad, oy + dh + pad);
+        // glass
+        segPaint.setColor(Prefs.blend(bgColour, 0xFF000000, 0.35f));
+        segPaint.setAlpha(150);
+        c.drawRoundRect(rf, dw * 0.35f, dw * 0.35f, segPaint);
+        segPaint.setStyle(Paint.Style.STROKE);
+        segPaint.setStrokeWidth(Math.max(1f, dw * 0.02f));
+        segPaint.setColor(digitColour);
+        segPaint.setAlpha(45);
+        c.drawRoundRect(rf, dw * 0.35f, dw * 0.35f, segPaint);
+        // the fine mesh in front of the numerals
+        segPaint.setAlpha(14);
+        segPaint.setStrokeWidth(1f);
+        for (float x = rf.left + dw * 0.12f; x < rf.right; x += dw * 0.12f) c.drawLine(x, rf.top + pad, x, rf.bottom - pad, segPaint);
+        segPaint.setStyle(Paint.Style.FILL);
+        float[] fit = fitText(tfLight, oy, dh, 0.82f);
+        facePaint.setTextSize(fit[0]);
+        facePaint.setTextAlign(Paint.Align.CENTER);
+        float cx = ox + dw / 2f;
+        // all ten numerals sit behind each other in a real tube
+        if (ghost) {
+            facePaint.setStyle(Paint.Style.STROKE);
+            facePaint.setStrokeWidth(fit[0] * 0.01f);
+            facePaint.setColor(digitColour);
+            facePaint.setAlpha(18);
+            for (int n = 0; n <= 9; n++) c.drawText(String.valueOf(n), cx, fit[1], facePaint);
+            facePaint.setStyle(Paint.Style.FILL);
+        }
+        if (t < 1f) textGlyph(c, glyph(prevDigit[i]), cx, fit[1], 1f - e, true, fit[0]);
+        textGlyph(c, glyph(digits[i]), cx, fit[1], t < 1f ? e : 1f, true, fit[0]);
+        return t < 1f;
+    }
+
+    /** Flip clock: a card split across the middle; the top flap falls to show the new number. */
+    private boolean drawFlipDigit(Canvas c, int i, float ox, float oy, float dw, float dh) {
+        float t = changeT(i), e = ease(t);
+        String now = glyph(digits[i]), old = glyph(prevDigit[i]);
+        float mid = oy + dh / 2f;
+        if (t >= 1f) {
+            flipHalf(c, now, ox, oy, dw, dh, true, 1f);
+            flipHalf(c, now, ox, oy, dw, dh, false, 1f);
+        } else if (e < 0.5f) {
+            flipHalf(c, now, ox, oy, dw, dh, true, 1f);              // new top, revealed behind
+            flipHalf(c, old, ox, oy, dw, dh, false, 1f);             // old bottom still there
+            flipHalf(c, old, ox, oy, dw, dh, true, 1f - 2f * e);     // old top falling
+        } else {
+            flipHalf(c, now, ox, oy, dw, dh, true, 1f);
+            flipHalf(c, old, ox, oy, dw, dh, false, 1f);
+            flipHalf(c, now, ox, oy, dw, dh, false, 2f * e - 1f);    // new bottom landing
+        }
+        // the split line
+        segPaint.setColor(bgColour);
+        c.drawRect(ox, mid - dh * 0.008f, ox + dw, mid + dh * 0.008f, segPaint);
+        return t < 1f;
+    }
+
+    private void flipHalf(Canvas c, String g, float ox, float oy, float dw, float dh, boolean top, float sy) {
+        if (sy <= 0.01f) return;
+        float mid = oy + dh / 2f;
+        c.save();
+        c.clipRect(ox, top ? oy : mid, ox + dw, top ? mid : oy + dh);
+        c.scale(1f, sy, ox + dw / 2f, mid);
+        // card colour: a little lighter (dark background) or darker (light background)
+        float lum = (Color.red(bgColour) * 0.3f + Color.green(bgColour) * 0.59f + Color.blue(bgColour) * 0.11f) / 255f;
+        segPaint.setColor(Prefs.blend(bgColour, lum < 0.5f ? 0xFFFFFFFF : 0xFF000000, 0.13f));
+        rf.set(ox, oy, ox + dw, oy + dh);
+        c.drawRoundRect(rf, dw * 0.08f, dw * 0.08f, segPaint);
+        if (!g.isEmpty()) {
+            float[] fit = fitText(tfBold, oy, dh, 0.70f);
+            facePaint.setTextSize(fit[0]);
+            facePaint.setTextAlign(Paint.Align.CENTER);
+            facePaint.setStyle(Paint.Style.FILL);
+            facePaint.setColor(digitColour);
+            c.drawText(g, ox + dw / 2f, fit[1], facePaint);
+        }
+        if (sy < 1f) {                                             // the falling flap darkens as it turns
+            segPaint.setColor(0xFF000000);
+            segPaint.setAlpha(Math.round(110 * (1f - sy)));
+            c.drawRect(ox, oy, ox + dw, oy + dh, segPaint);
+        }
+        c.restore();
+    }
+
+    // ------------------------------------------------------------------ whole-face styles
+
+    private int hourNow() { return Math.max(0, digits[0]) * 10 + Math.max(0, digits[1]); }
+    private int minuteNow() { return Math.max(0, digits[2]) * 10 + Math.max(0, digits[3]); }
+
+    /** Analogue and words fill an area instead of four digit boxes. Music moves it as one body. */
+    private boolean drawWholeFace(Canvas c, float w, float h) {
+        float size = Math.min(w, h) * 0.92f * digSize / 100f;
+        float boxW = face == FACE_WORDS ? w * 0.94f * digSize / 100f : size;
+        float boxH = face == FACE_WORDS ? h * 0.8f * digSize / 100f : size;
+        float x = placeX(w, boxW), y = placeY(h, boxH);
+        lastDw = size / 4f;
+        boolean moved = musicOn;
+        if (moved) {
+            Body bd = body[1];
+            float cx = x + boxW / 2f, cy = y + boxH / 2f;
+            c.save();
+            c.translate(bd.pos[Body.X], bd.pos[Body.Y]);
+            c.rotate(bd.pos[Body.RZ] * 0.5f, cx, cy);
+            float z = 1f + bd.pos[Body.Z] * 0.5f;
+            c.scale(z, z, cx, cy);
+        }
+        boolean anim = face == FACE_ANALOGUE ? drawAnalogue(c, x, y, size) : drawWords(c, x, y, boxW, boxH);
+        if (moved) c.restore();
+        return anim;
+    }
+
+    private boolean drawAnalogue(Canvas c, float x, float y, float size) {
+        float cx = x + size / 2f, cy = y + size / 2f, R = size / 2f;
+        segPaint.setColor(digitColour);
+        segPaint.setStrokeCap(Paint.Cap.ROUND);
+        segPaint.setStyle(Paint.Style.STROKE);
+        // minute and hour marks
+        for (int k = 0; k < 60; k++) {
+            boolean hr = k % 5 == 0;
+            double a = Math.toRadians(k * 6);
+            float r1 = R * (hr ? 0.86f : 0.92f), r2 = R * 0.97f;
+            segPaint.setStrokeWidth(R * (hr ? 0.035f : 0.012f));
+            segPaint.setAlpha(hr ? 230 : 110);
+            c.drawLine(cx + (float) Math.sin(a) * r1, cy - (float) Math.cos(a) * r1,
+                    cx + (float) Math.sin(a) * r2, cy - (float) Math.cos(a) * r2, segPaint);
+        }
+        if (ghost) {                                                   // numbers 12 / 3 / 6 / 9
+            float[] fit = fitText(tfLight, 0, R * 0.16f, 1f);
+            facePaint.setTextSize(fit[0]);
+            facePaint.setTextAlign(Paint.Align.CENTER);
+            facePaint.setStyle(Paint.Style.FILL);
+            facePaint.setColor(digitColour);
+            facePaint.setAlpha(200);
+            String[] n = {"12", "3", "6", "9"};
+            for (int k = 0; k < 4; k++) {
+                double a = Math.toRadians(k * 90);
+                float px = cx + (float) Math.sin(a) * R * 0.70f, py = cy - (float) Math.cos(a) * R * 0.70f;
+                c.drawText(n[k], px, py - (facePaint.ascent() + facePaint.descent()) / 2f, facePaint);
+            }
+        }
+        int hr = hourNow() % 12, mn = minuteNow();
+        float sec = secHand ? seconds : 0f;
+        float mAng = (mn + sec / 60f) * 6f, hAng = (hr + mn / 60f) * 30f;
+        segPaint.setAlpha(Color.alpha(digitColour));
+        hand(c, cx, cy, hAng, R * 0.52f, R * 0.07f);
+        hand(c, cx, cy, mAng, R * 0.80f, R * 0.045f);
+        if (secHand) {
+            segPaint.setColor(blendWhite(digitColour, 0.35f));
+            hand(c, cx, cy, sec * 6f, R * 0.86f, R * 0.015f);
+        }
+        segPaint.setStyle(Paint.Style.FILL);
+        segPaint.setColor(digitColour);
+        c.drawCircle(cx, cy, R * 0.05f, segPaint);
+        segPaint.setStrokeCap(Paint.Cap.BUTT);
+        return false;
+    }
+
+    private void hand(Canvas c, float cx, float cy, float deg, float len, float width) {
+        double a = Math.toRadians(deg);
+        segPaint.setStrokeWidth(width);
+        c.drawLine(cx - (float) Math.sin(a) * len * 0.12f, cy + (float) Math.cos(a) * len * 0.12f,
+                cx + (float) Math.sin(a) * len, cy - (float) Math.cos(a) * len, segPaint);
+    }
+
+    private static final String[] NUM = {"twelve", "one", "two", "three", "four", "five", "six", "seven", "eight",
+            "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "quarter", "sixteen", "seventeen",
+            "eighteen", "nineteen", "twenty"};
+
+    private static String minutesWords(int m) {
+        if (m == 15) return "quarter";
+        if (m == 30) return "half";
+        String w = m <= 20 ? (m == 15 ? "fifteen" : NUM[m]) : "twenty-" + NUM[m - 20];
+        if (m == 20) w = "twenty";
+        return m % 5 == 0 ? w : w + (m == 1 ? " minute" : " minutes");
+    }
+
+    /** "twenty-three minutes / past / ten", "quarter / to / eleven", "ten / o'clock". */
+    static String timeInWords(int hour24, int minute) {
+        int h = hour24 % 12;
+        if (minute == 0) return NUM[h] + "\no'clock";
+        if (minute <= 30) return minutesWords(minute) + "\npast\n" + NUM[h];
+        return minutesWords(60 - minute) + "\nto\n" + NUM[(h + 1) % 12];
+    }
+
+    private boolean drawWords(Canvas c, float x, float y, float bw, float bh) {
+        String now = timeInWords(hourNow(), minuteNow());
+        if (!now.equals(wordsNow)) {
+            wordsPrev = wordsNow;
+            wordsNow = now;
+            wordsFade = fadeOn && !wordsPrev.isEmpty() ? SystemClock.uptimeMillis() : 0;
+        }
+        float t = wordsFade == 0 ? 1f : Math.min(1f, (SystemClock.uptimeMillis() - wordsFade) / (float) FADE_MS);
+        if (t >= 1f) wordsFade = 0;
+        if (t < 1f) wordsBlock(c, wordsPrev, x, y, bw, bh, 1f - ease(t));
+        wordsBlock(c, wordsNow, x, y, bw, bh, t < 1f ? ease(t) : 1f);
+        return t < 1f;
+    }
+
+    private void wordsBlock(Canvas c, String text, float x, float y, float bw, float bh, float alpha) {
+        String[] lines = text.split("\n");
+        facePaint.setTypeface(tfLight);
+        facePaint.setTextAlign(Paint.Align.CENTER);
+        facePaint.setStyle(Paint.Style.FILL);
+        facePaint.setTextSize(100f);
+        float widest = 1f;
+        for (String l : lines) widest = Math.max(widest, facePaint.measureText(l));
+        float size = Math.min(100f * bw / widest, bh / (lines.length * 1.18f));
+        facePaint.setTextSize(size);
+        facePaint.setColor(digitColour);
+        facePaint.setAlpha(Math.round(Color.alpha(digitColour) * alpha));
+        float lineH = size * 1.18f, top = y + (bh - lineH * lines.length) / 2f;
+        for (int k = 0; k < lines.length; k++) {
+            boolean small = lines[k].equals("past") || lines[k].equals("to") || lines[k].equals("o'clock");
+            facePaint.setTextSize(small ? size * 0.6f : size);
+            c.drawText(lines[k], x + bw / 2f, top + lineH * (k + 0.8f), facePaint);
+        }
     }
 
     /** Horizontal segment with pointed ends, centred on line cy. */
