@@ -95,8 +95,8 @@ public final class Prefs {
 
     private Prefs(Context c, SharedPreferences p) {
         Tune.load(p);                   // advanced / super advanced music settings
-        digitCol = p.getInt(DIGIT_COL, 0xFFFFFFFF);
-        bgCol = p.getInt(BG_COL, 0xFF000000);
+        digitCol = p.getInt(DIGIT_COL, defaultColour(DIGIT_COL));
+        bgCol = p.getInt(BG_COL, defaultColour(BG_COL));
         h24 = p.getBoolean(H24, DateFormat.is24HourFormat(c));
         ampm = p.getBoolean(AMPM, true);
         blink = p.getBoolean(BLINK, true);
@@ -116,20 +116,20 @@ public final class Prefs {
         lblY = clamp(p.getInt(LBL_Y, 88), 0, 100);
         lblSize = clamp(p.getInt(LBL_SIZE, 12), 3, 40);
         glow = p.getBoolean(GLOW, false);
-        glowAmCol = p.getInt(GLOW_AM_COL, 0xFFFFD24A);   // sunrise yellow
-        glowPmCol = p.getInt(GLOW_PM_COL, 0xFFFF7A1A);   // evening orange
+        glowAmCol = p.getInt(GLOW_AM_COL, defaultColour(GLOW_AM_COL));
+        glowPmCol = p.getInt(GLOW_PM_COL, defaultColour(GLOW_PM_COL));
         glowStr = clamp(p.getInt(GLOW_STR, 35), 1, 100);
         autoUpdate = p.getBoolean(AUTO_UPDATE, true);
         todOn = p.getBoolean(TOD_ON, false);
-        todMorn = p.getInt(TOD_MORN, 0xFF7FD4FF);    // cool morning blue
-        todNoon = p.getInt(TOD_NOON, 0xFFFFFFFF);    // midday white
-        todEve = p.getInt(TOD_EVE, 0xFFFFB347);      // evening amber
-        todNight = p.getInt(TOD_NIGHT, 0xFF4DA3FF);  // night blue
+        todMorn = p.getInt(TOD_MORN, defaultColour(TOD_MORN));
+        todNoon = p.getInt(TOD_NOON, defaultColour(TOD_NOON));
+        todEve = p.getInt(TOD_EVE, defaultColour(TOD_EVE));
+        todNight = p.getInt(TOD_NIGHT, defaultColour(TOD_NIGHT));
         bgTodOn = p.getBoolean(BG_TOD_ON, false);
-        bgNight = p.getInt(BG_NIGHT, 0xFF000000);    // black at night
-        bgMorn = p.getInt(BG_MORN, 0xFF14202E);      // dark dawn blue
-        bgNoon = p.getInt(BG_NOON, 0xFFD0DDD0);      // light by day
-        bgEve = p.getInt(BG_EVE, 0xFF2E1A0E);        // dark warm evening
+        bgNight = p.getInt(BG_NIGHT, defaultColour(BG_NIGHT));
+        bgMorn = p.getInt(BG_MORN, defaultColour(BG_MORN));
+        bgNoon = p.getInt(BG_NOON, defaultColour(BG_NOON));
+        bgEve = p.getInt(BG_EVE, defaultColour(BG_EVE));
         fade = p.getBoolean(FADE, true);
         music = p.getBoolean(MUSIC, false);
         musicSens = clamp(p.getInt(MUSIC_SENS, 50), 1, 100);
@@ -198,6 +198,28 @@ public final class Prefs {
         int i = (int) (hours / 6f);
         float t = (hours - i * 6f) / 6f;
         return blend(stops[i], stops[i + 1], t);
+    }
+
+    /** Every colour setting and its default, in one place (used by the loaders and the "Default" buttons). */
+    public static final String[] COLOUR_KEYS = {DIGIT_COL, BG_COL, TOD_NIGHT, TOD_MORN, TOD_NOON, TOD_EVE,
+            BG_NIGHT, BG_MORN, BG_NOON, BG_EVE, GLOW_AM_COL, GLOW_PM_COL};
+
+    public static int defaultColour(String key) {
+        switch (key) {
+            case DIGIT_COL: return 0xFFFFFFFF;
+            case BG_COL: return 0xFF000000;
+            case TOD_MORN: return 0xFF7FD4FF;    // cool morning blue
+            case TOD_NOON: return 0xFFFFFFFF;    // midday white
+            case TOD_EVE: return 0xFFFFB347;     // evening amber
+            case TOD_NIGHT: return 0xFF4DA3FF;   // night blue
+            case BG_NIGHT: return 0xFF000000;    // black at night
+            case BG_MORN: return 0xFF14202E;     // dark dawn blue
+            case BG_NOON: return 0xFFD0DDD0;     // light by day
+            case BG_EVE: return 0xFF2E1A0E;      // dark warm evening
+            case GLOW_AM_COL: return 0xFFFFD24A; // sunrise yellow
+            case GLOW_PM_COL: return 0xFFFF7A1A; // evening orange
+            default: return 0xFFFFFFFF;
+        }
     }
 
     public static int blend(int a, int b, float t) {

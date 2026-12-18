@@ -17,6 +17,8 @@ h2+.r{border-top:0}
 .r label{flex:1}
 .r small{display:block;color:var(--mut);font-size:.78rem}
 .v{color:var(--mut);font-variant-numeric:tabular-nums;text-align:right;min-width:3.5em}
+.cdef{background:none;color:var(--mut);padding:2px 8px;font-size:1.1rem;font-weight:400;margin-right:4px}
+.cdef:hover{color:var(--acc)}
 input[type=color]{width:56px;height:34px;border:1px solid var(--line);border-radius:8px;background:none;padding:2px}
 input[type=range]{width:40%;accent-color:var(--acc)}
 select,input[type=password]{background:#0e1013;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;max-width:58%}
@@ -77,7 +79,9 @@ section.shut>*:not(h2){display:none}
 <div class="r"><label for="bgNight">Background night<small>Midnight</small></label><input type="color" id="bgNight"></div>
 <div class="r"><label for="bgMorn">Background morning<small>6 am</small></label><input type="color" id="bgMorn"></div>
 <div class="r"><label for="bgNoon">Background midday<small>12 noon</small></label><input type="color" id="bgNoon"></div>
-<div class="r"><label for="bgEve">Background evening<small>6 pm</small></label><input type="color" id="bgEve"></div></section>
+<div class="r"><label for="bgEve">Background evening<small>6 pm</small></label><input type="color" id="bgEve"></div>
+<div class="btns"><button type="button" class="g" onclick="allColoursDefault()">All colours back to default</button></div>
+<p class="intro" style="padding:0 0 8px">&#8634; beside a colour puts just that one back to its default.</p></section>
 
 <section><h2>Effects</h2>
 <div class="r"><label for="fade">Smooth digit changes<small>Segments fade instead of switching</small></label><input type="checkbox" id="fade"></div>
@@ -177,6 +181,7 @@ function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",hea
 function fill(s,all){
   S=s;
   $("ver").textContent="v"+s.version;
+  if(s.colDefaults)COLDEF=s.colDefaults;
   if(all){ids.forEach(function(k){var e=$(k);if(e.type==="checkbox")e.checked=!!s[k];else e.value=s[k]});}
   labels();
   $("luxNow").textContent=s.lux===null?"-":s.lux+" lux";
@@ -342,6 +347,14 @@ function savePass(){var p=$("newPass").value,c=$("clearPass").checked;
   pv.addEventListener("pointerup",function(){mode=null});
   window.addEventListener("resize",labels);})();
 ids.forEach(function(k){var e=$(k);e.addEventListener(e.type==="range"?"input":"change",changed)});
+// a "back to default" arrow beside every colour, and "all colours to default"
+var COLDEF={};
+function colDefault(k){if(!COLDEF[k])return;var e=$(k);e.value=COLDEF[k];e.dispatchEvent(new Event("change"))}
+document.querySelectorAll('input[type=color]').forEach(function(e){
+  var b=document.createElement("button");b.type="button";b.className="cdef";b.title="Back to the default colour";b.innerHTML="&#8634;";
+  b.addEventListener("click",function(){colDefault(e.id)});e.parentNode.insertBefore(b,e);});
+function allColoursDefault(){if(!confirm("Put every colour back to its default (digits, background, through-the-day and glow colours)?"))return;
+  Object.keys(COLDEF).forEach(function(k){if($(k))$(k).value=COLDEF[k]});changed();toast("Colours back to default")}
 // ---- Music tabs: Basic / Advanced / Super advanced. The two long lists are built from the
 // phone's own table (/api/tune), so the page and the phone always offer the same settings.
 var TT=[],tuneQ={},tuneTimer=null;

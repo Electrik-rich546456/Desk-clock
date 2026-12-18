@@ -276,6 +276,9 @@ public final class WebServer {
         j.put(Prefs.LBL_SIZE, p.lblSize);
         j.put(Prefs.GLOW, p.glow);
         j.put(Prefs.GLOW_AM_COL, hex(p.glowAmCol));
+        JSONObject defs = new JSONObject();
+        for (String k : Prefs.COLOUR_KEYS) defs.put(k, hex(Prefs.defaultColour(k)));
+        j.put("colDefaults", defs);
         j.put(Prefs.GLOW_PM_COL, hex(p.glowPmCol));
         j.put(Prefs.GLOW_STR, p.glowStr);
         j.put(Prefs.BLINK, p.blink);

@@ -130,6 +130,16 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         colourPicker("Background morning (6 am)", Prefs.BG_MORN, p.bgMorn);
         colourPicker("Background midday (12 noon)", Prefs.BG_NOON, p.bgNoon);
         colourPicker("Background evening (6 pm)", Prefs.BG_EVE, p.bgEve);
+        list.addView(button("All colours back to default", false, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                SharedPreferences.Editor e = sp.edit();
+                for (String k : Prefs.COLOUR_KEYS) e.remove(k);   // removed = default
+                e.apply();
+                recreate();
+            }
+        }));
+        hint("Each colour also has a \"Default colour\" button when you tap it open. "
+                + "\"All colours\" includes the AM / PM glow colours.");
 
         // ---- Clock face ----
         card("Clock face", false);
@@ -653,6 +663,14 @@ public class SettingsActivity extends Activity implements SensorEventListener {
             rr.addView(rgb[i], new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             panel.addView(rr);
         }
+        final int def = Prefs.defaultColour(key);
+        panel.addView(button("Default colour", false, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                cur[0] = Color.red(def); cur[1] = Color.green(def); cur[2] = Color.blue(def);
+                for (int i = 0; i < 3; i++) rgb[i].setProgress(cur[i]);
+                save.run();
+            }
+        }));
     }
 
     private abstract static class SimpleSeek implements SeekBar.OnSeekBarChangeListener {
