@@ -4,7 +4,7 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 
 - **Hours and minutes only**, drawn as seven-segment digits as large as the screen allows. No date, no seconds.
 - **Time over Wi-Fi:** Android keeps the system clock in sync with internet time servers (NTP), and the app just shows it.
-- **Light sensor dimming:** the backlight dims in proportion to the room light and never goes below the "darkest" setting, so the clock stays visible with the lights off. The colour never changes.
+- **Light sensor dimming:** the backlight dims in proportion to the room light and never goes below the "darkest" setting, so the clock stays visible with the lights off. Dimming never changes the colour (colours can change through the day if you want, see Effects).
 - **Low power:** it only redraws when something changes. An optional power-saving mode turns off the mobile radio, Bluetooth, GPS and NFC but leaves Wi-Fi on. Most of that needs root.
 - **Settings** (long-press the clock), modelled on the ESP32 [bedside_clock](https://github.com/Electrik-rich546456/bedside_clock):
   - Digit colour and background colour (quick swatches or red/green/blue sliders)
@@ -29,7 +29,7 @@ A full-screen clock app for an old Android phone (built for a Samsung Galaxy S2,
 
 ## Music
 
-"React to music" listens through the phone's microphone (the music is usually playing from another device) and measures it the way the **projectM / Milkdrop** visualiser does: for bass, mids and treble, the current loudness divided by that band's own average over the last few seconds, so values sit around 1.0 and rise above it on hits, plus a smoothed version. The movement uses ideas from **scottlawsonbc/audio-reactive-led-strip**: levels are squared for contrast and smoothed with a fast-rise / slow-fall filter, so the digits move with the music instead of being kicked about at random.
+"React to music" listens to the music through the phone's microphone, a lead in the headset jack, or straight from a Linux PC over Wi-Fi (see below), and measures it the way the **projectM / Milkdrop** visualiser does: for bass, mids and treble, the current loudness divided by that band's own average over the last few seconds, so values sit around 1.0 and rise above it on hits, plus a smoothed version. The movement uses ideas from **scottlawsonbc/audio-reactive-led-strip**: levels are squared for contrast and smoothed with a fast-rise / slow-fall filter, so the digits move with the music instead of being kicked about at random.
 
 For a microphone in a room, each band also learns the background noise (fan, hum), and the phone's own auto-gain and noise suppression are switched off. Anything not clearly above the background counts as silence, so the clock goes still when the music stops.
 
@@ -60,7 +60,11 @@ context.modules = [
 ]
 ```
 
-**Line-in:** a lead with a microphone contact (4-pole TRRS) in the headset jack takes over from the built-in mic; the status shows "(headset jack)" or "(phone mic)".
+The same file is in [`extras/desk-clock.conf`](extras/desk-clock.conf). In qpwgraph, wire your output's `monitor_FL` and `monitor_FR` to **Desk Clock (S2): send_MONO**. The music status then shows "Listening (Wi-Fi from the PC…) – input -18 dB" (or "silent" if nothing is wired in); lower the level with `wpctl set-volume <id> 0.5` if it reads 0 dB.
+
+`extras/` also has an unrelated bonus: `all-rooms-sender.conf` / `all-rooms-receiver.conf`, a PipeWire multi-room stereo stream (24-bit, 48 kHz, multicast) for other Linux PCs in the house.
+
+**Line-in:** a lead with a microphone contact (4-pole TRRS) in the headset jack takes over from the built-in mic; the status shows "(headset jack)" or "(phone mic)". Don't connect a line output straight to the mic contact: it expects tens of millivolts and carries a bias voltage. Use a divider and a capacitor (e.g. L and R through 10 k each to a point with 220 Ω to ground, then 10 µF to the mic contact, plus 2.2 k from the mic contact to ground so the phone detects the plug), and leave the phone's headphone contacts unconnected.
 
 - **Music analysis** (choose in settings):
   - **projectM / Milkdrop:** each band compared with its own recent average. Sharp, punchy reactions to hits.
@@ -93,6 +97,30 @@ While the clock is running it serves a settings page at `http://<phone-ip>:8080`
 For a clock that's always on its charger, charging can stop at a set level (default 80%) and start again at a lower one (default 60%), so the battery isn't held full all the time. It uses the S2 battery driver's factory test switch `/sys/class/power_supply/battery/batt_test_value`: writing `3` makes the driver report "overheat" and switch the charger off, `0` puts it back to normal. Turning the limit off or unplugging always restores normal charging. Off by default.
 
 While it holds, Android shows battery health as "overheat" (that's the switch, not a real temperature) and the phone runs from the battery: the S2 can't run from USB alone with charging off. So the battery drifts down to the lower level, then charges back up. The settings screens explain this in the Health and State lines.
+
+## Running without the original battery (Galaxy S2)
+
+The S2 won't charge or run properly from USB alone: its power chip (MAX8997) needs to see a battery. A single 18650 Li-ion cell works:
+
+- Battery contacts, counted from the right: **1 = +**, **2 = battery detect**, **3 = −**, 4 = unused. Check with a meter on your phone before connecting anything.
+- Put a **1.5 kΩ resistor from the detect contact to −**. Without it the kernel logs "batt not detected" and won't charge.
+- Use a healthy cell: one that sags straight to cut-off under load has high internal resistance and will cause reboots.
+- With the charge limit on, Android shows health "overheat" while it holds (see above). That's expected.
+
+## Tips
+
+- **Shut down cleanly** before cutting power (`adb shell reboot -p`), or use `adb reboot`. Pulling power while Android runs can lose recent settings, both the clock's and Android's own (e.g. which apps are disabled).
+- **Back up the clock's settings:** they're in `/data/data/com.electrikrich.deskclock/shared_prefs/clock.xml` (root needed):
+  ```
+  adb shell "su -c 'cp /data/data/com.electrikrich.deskclock/shared_prefs/clock.xml /sdcard/clock.xml'"
+  adb pull /sdcard/clock.xml
+  ```
+- **Root manager on CyanogenMod / Slim based ROMs:** root is managed inside Settings and has no menu entry on some ROMs (`su -v` shows `com.android.settings`). Open it with:
+  ```
+  adb shell "su -c 'am start -n com.android.settings/.SubSettings -e :android:show_fragment com.koushikdutta.superuser.PolicyNativeFragment'"
+  ```
+  There you can stop the "su granted" toast for Desk Clock (it uses root for the charge limit). Keep its access on **Allow**.
+- On Slim ROMs, keep `com.slim.ota` enabled or Slim Center crashes Settings.
 
 ## Versions
 
