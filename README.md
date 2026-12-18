@@ -119,11 +119,11 @@ For a clock that's always on its charger, charging can stop at a set level (defa
 **No root prompts or toasts (optional):** the switch belongs to the system, so the clock asks root each time it flips it. On ROMs with init.d support you can make the switch writable at every boot instead; the clock then writes it directly and never calls `su` for charging:
 
 ```
-adb shell "su -c 'mount -o remount,rw /system; echo chmod 666 /sys/class/power_supply/battery/batt_test_value >> /system/etc/init.d/battery; chmod 755 /system/etc/init.d/battery; mount -o remount,ro /system'"
+adb shell "su -c 'mount -o remount,rw /system; echo >> /system/etc/init.d/battery; echo chmod 666 /sys/class/power_supply/battery/batt_test_value >> /system/etc/init.d/battery; chmod 755 /system/etc/init.d/battery; mount -o remount,ro /system'"
 adb shell "su -c 'chmod 666 /sys/class/power_supply/battery/batt_test_value'"
 ```
 
-The first line adds it to an init.d script for future boots (here one called `battery`; it's created if missing, but then needs a `#!/system/bin/sh` first line). The second applies it now. Any app could then switch charging off, which is fine on a phone used only as a clock.
+The first line adds it to an init.d script for future boots (here one called `battery`; it's created if missing, but then needs a `#!/system/bin/sh` first line; the empty `echo` first stops the line being glued onto the end of a file that has no final line break). The second applies it now. Any app could then switch charging off, which is fine on a phone used only as a clock.
 
 While it holds, Android shows battery health as "overheat" (that's the switch, not a real temperature) and the phone runs from the battery: the S2 can't run from USB alone with charging off. So the battery drifts down to the lower level, then charges back up. The settings screens explain this in the Health and State lines.
 
