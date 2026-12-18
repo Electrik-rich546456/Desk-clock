@@ -11,7 +11,8 @@ import java.io.File;
  *
  * Uses the Galaxy S2 battery driver's factory test switch (sec_battery_u1.c):
  * writing 3 to batt_test_value makes the driver report "overheat", which turns the charger off;
- * writing 0 returns to normal and charging restarts by itself. Needs root.
+ * writing 0 returns to normal and charging restarts by itself. Needs root, unless the switch
+ * is made writable at boot (chmod 666 in an init.d script), then it writes it directly.
  *
  * Above chgStop % the charger is switched off; at or below chgStart % it's switched back on.
  * Turning the limit off, or unplugging, always puts the driver back to normal.
@@ -108,6 +109,9 @@ public final class ChargeLimiter {
     }
 
     private static boolean write(String value) {
+        // Without root first: works when the switch has been made writable at boot
+        // (chmod 666 in an init.d script), so no su call, prompt, toast or log entry.
+        if (writeDirect(value)) return true;
         Process proc = null;
         try {
             proc = Runtime.getRuntime().exec("su");
@@ -120,5 +124,21 @@ public final class ChargeLimiter {
         } finally {
             if (proc != null) proc.destroy();
         }
+    }
+
+    private static boolean writeDirect(String value) {
+        File f = new File(SWITCH);
+        if (!f.canWrite()) return false;
+        java.io.FileOutputStream out = null;
+        try {
+            out = new java.io.FileOutputStream(f);
+            out.write((value + "\n").getBytes("US-ASCII"));
+            out.flush();
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (out != null) try { out.close(); } catch (Exception ignored) { }
+        }
+        return value.equals(readSwitch());
     }
 }

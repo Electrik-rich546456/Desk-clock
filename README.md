@@ -116,6 +116,15 @@ While the clock is running it serves a settings page at `http://<phone-ip>:8080`
 
 For a clock that's always on its charger, charging can stop at a set level (default 80%) and start again at a lower one (default 60%), so the battery isn't held full all the time. It uses the S2 battery driver's factory test switch `/sys/class/power_supply/battery/batt_test_value`: writing `3` makes the driver report "overheat" and switch the charger off, `0` puts it back to normal. Turning the limit off or unplugging always restores normal charging. Off by default.
 
+**No root prompts or toasts (optional):** the switch belongs to the system, so the clock asks root each time it flips it. On ROMs with init.d support you can make the switch writable at every boot instead; the clock then writes it directly and never calls `su` for charging:
+
+```
+adb shell "su -c 'mount -o remount,rw /system; echo chmod 666 /sys/class/power_supply/battery/batt_test_value >> /system/etc/init.d/battery; chmod 755 /system/etc/init.d/battery; mount -o remount,ro /system'"
+adb shell "su -c 'chmod 666 /sys/class/power_supply/battery/batt_test_value'"
+```
+
+The first line adds it to an init.d script for future boots (here one called `battery`; it's created if missing, but then needs a `#!/system/bin/sh` first line). The second applies it now. Any app could then switch charging off, which is fine on a phone used only as a clock.
+
 While it holds, Android shows battery health as "overheat" (that's the switch, not a real temperature) and the phone runs from the battery: the S2 can't run from USB alone with charging off. So the battery drifts down to the lower level, then charges back up. The settings screens explain this in the Health and State lines.
 
 ## Running without the original battery (Galaxy S2)
@@ -139,7 +148,7 @@ The S2 won't charge or run properly from USB alone: its power chip (MAX8997) nee
   ```
   adb shell "su -c 'am start -n com.android.settings/.SubSettings -e :android:show_fragment com.koushikdutta.superuser.PolicyNativeFragment'"
   ```
-  There you can stop the "su granted" toast for Desk Clock (it uses root for the charge limit). Keep its access on **Allow**.
+  There you can stop the "su granted" toast for Desk Clock (it uses root for the charge limit, unless the switch is made writable: see Charge limit). Keep its access on **Allow**.
 - On Slim ROMs, keep `com.slim.ota` enabled or Slim Center crashes Settings.
 
 ## Versions

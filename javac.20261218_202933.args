@@ -1,0 +1,9 @@
+-d
+/tmp/jc
+-source
+8
+-target
+8
+-cp
+/dev/null
+app/src/main/java/com/electrikrich/deskclock/ChargeLimiter.java
