@@ -253,8 +253,8 @@ final class AudioReactor {
                     nextCheck = now + 1000;
                     // show how loud the incoming sound is, so a silent feed is obvious
                     String lvl = inPeak == 0 ? "silent" : String.format(java.util.Locale.UK, "%.0f dB", 20 * Math.log10(inPeak / 32768.0));
-                    float g = net ? netGain : micGain;
-                    String gs = Math.abs(g - 1f) < 0.01f ? "" : String.format(java.util.Locale.UK, " (gain %+.0f dB)", 20 * Math.log10(g));
+                    float gNow = net ? netGain : micGain;
+                    String gs = Math.abs(gNow - 1f) < 0.01f ? "" : String.format(java.util.Locale.UK, " (gain %+.0f dB)", 20 * Math.log10(gNow));
                     status = base + " - input " + lvl + gs + (clipped > 0 ? " - CLIPPING, turn the gain down" : "");
                     inPeak = 0;
                     clipped = 0;
@@ -296,10 +296,10 @@ final class AudioReactor {
                     }
                     if (got < HOP) continue;
                 }
-                float g = net ? netGain : micGain;
-                if (Math.abs(g - 1f) > 0.001f) {
+                float inG = net ? netGain : micGain;
+                if (Math.abs(inG - 1f) > 0.001f) {
                     for (int i = 0; i < HOP; i++) {
-                        float v = hop[i] * g;
+                        float v = hop[i] * inG;
                         if (v > 32767f) { v = 32767f; clipped++; } else if (v < -32768f) { v = -32768f; clipped++; }
                         hop[i] = (short) v;
                     }
