@@ -85,7 +85,7 @@ public final class Updater {
             for (int i = 0; assets != null && i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
                 if (a.optString("name").endsWith(".apk")) {
-                    // The API url works for private repos (with a token); the browser url only for public ones.
+                    // The repo is public: the API asset url and the browser url both work without a login.
                     url = a.optString("url", a.optString("browser_download_url"));
                     break;
                 }
@@ -180,9 +180,7 @@ public final class Updater {
             boolean api = url.contains("api.github.com");
             boolean asset = api && url.contains("/releases/assets/");
             c.setRequestProperty("Accept", asset ? "application/octet-stream" : (api ? "application/vnd.github+json" : "*/*"));
-            String token = Prefs.sp(app).getString(Prefs.GH_TOKEN, "");
-            if (api && token.length() > 0) c.setRequestProperty("Authorization", "Bearer " + token);
-            android.util.Log.i(TAG, "update: GET " + url + (api && token.length() > 0 ? " (with token)" : ""));
+            android.util.Log.i(TAG, "update: GET " + url);
             int code = c.getResponseCode();
             if (code >= 300 && code < 400) {
                 url = c.getHeaderField("Location");
@@ -191,9 +189,7 @@ public final class Updater {
                 continue;
             }
             android.util.Log.i(TAG, "update: HTTP " + code);
-            if (code == 404 && api && Prefs.sp(app).getString(Prefs.GH_TOKEN, "").length() == 0)
-                throw new Exception("HTTP 404 - the repo is private, so add a read-only GitHub token on the web page (Updates)");
-            if (code == 401 || code == 403) throw new Exception("HTTP " + code + " - the GitHub token was refused (expired, or no access to Desk-clock?)");
+            if (code == 403) throw new Exception("HTTP 403 - GitHub refused (too many checks? try again in an hour)");
             if (code != 200) throw new Exception("HTTP " + code);
             InputStream in = c.getInputStream();
             ByteArrayOutputStream b = new ByteArrayOutputStream();

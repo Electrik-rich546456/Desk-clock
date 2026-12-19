@@ -363,7 +363,6 @@ public final class WebServer {
         j.put("powerReport", Live.powerReport);
         j.put(Prefs.AUTO_UPDATE, p.autoUpdate);
         j.put("updateNote", Live.updateNote);
-        j.put("hasToken", Prefs.sp(app).getString(Prefs.GH_TOKEN, "").length() > 0);
         j.put("ip", Status.ip(app) == null ? "" : Status.ip(app));
         j.put("time", System.currentTimeMillis());
         return j;
@@ -428,9 +427,6 @@ public final class WebServer {
         String np = j.optString("newPass", "");
         if (np.length() > 0) e.putString(Prefs.WEB_PASS, np);
         if (j.optBoolean("clearPass", false)) e.putString(Prefs.WEB_PASS, "");
-        String tok = j.optString("ghToken", "").trim();
-        if (tok.length() > 0) e.putString(Prefs.GH_TOKEN, tok);
-        if (j.optBoolean("clearToken", false)) e.putString(Prefs.GH_TOKEN, "");
         e.apply();
         if (j.has(Prefs.CHG_ON) || j.has(Prefs.CHG_STOP) || j.has(Prefs.CHG_START)) {
             new Thread(new Runnable() {

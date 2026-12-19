@@ -108,7 +108,6 @@ While the clock is running it serves a settings page at `http://<phone-ip>:8080`
 - **Automatic:** once a day (about 3 am) the clock checks the GitHub releases and, if there's a newer build, downloads it and installs it with root (`pm install -r`), then restarts. Switch it off in settings if you prefer.
 - **Check now:** a button on the web page and in the phone's settings screen.
 - **Upload an APK:** on the web page, as a backup. Android 4.4's own HTTPS is too old for GitHub, so the updater brings its own: Conscrypt (modern TLS) and an up-to-date list of trusted root certificates.
-- **Private repo?** Add a fine-grained GitHub token (read-only Contents on Desk-clock) under Updates on the web page. It's stored only on the phone.
 - Watch the updater with `adb logcat -s DeskClock`.
 - Android only accepts an update signed with the same key, so only real Desk Clock builds can replace it. Without root, Android's installer opens and needs a tap.
 

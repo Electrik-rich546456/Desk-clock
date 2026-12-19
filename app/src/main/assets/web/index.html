@@ -159,8 +159,6 @@ section.shut>*:not(h2){display:none}
 
 <section><h2>Updates</h2>
 <div class="r"><label for="autoUpdate">Update automatically<small>Checks GitHub once a day, about 3 am, and installs a newer version</small></label><input type="checkbox" id="autoUpdate"></div>
-<div class="r"><label for="ghToken">GitHub token<small id="tokHelp">Needed because Desk-clock is a private repo. Make a fine-grained token with read-only "Contents" access to Desk-clock only. Stored on the phone, never shown again</small></label><input type="password" id="ghToken" autocomplete="off" placeholder="github_pat_..."></div>
-<div class="btns"><button class="g" onclick="saveToken(false)">Save token</button><button class="g" onclick="saveToken(true)">Remove token</button></div>
 <div class="btns"><button class="g" id="updBtn" onclick="checkUpd()">Check for updates now</button></div>
 <div class="r"><label for="apk">Upload an APK<small>From the Releases page. Use this if the phone can't reach GitHub</small></label><input type="file" id="apk" accept=".apk" style="max-width:50%"></div>
 <div class="btns"><button class="g" onclick="upload()">Install uploaded APK</button></div>
@@ -203,7 +201,6 @@ function fill(s,all){
   $("chgOn").disabled=!s.chgSupported;
   $("pwrReport").textContent=s.powerReport||"";
   $("updNote").textContent=s.updateNote||"";
-  $("ghToken").placeholder=s.hasToken?"token saved (paste to replace)":"github_pat_...";
   if(!es)meters(s);
   $("sBatt").textContent=s.battPct+"% ("+s.plugged+")";
   $("sCell").textContent=s.cellMv>0?(s.cellMv/1000).toFixed(3)+" V":"-";
@@ -426,8 +423,6 @@ function stream(){
 }
 document.addEventListener("visibilitychange",stream);
 $("music").addEventListener("change",function(){setTimeout(stream,800)});
-function saveToken(clear){var t=$("ghToken").value.trim();if(!clear&&!t){toast("Paste a token first");return}
-  api("/api/save",clear?{clearToken:true}:{ghToken:t}).then(function(s){fill(s,false);$("ghToken").value="";toast(clear?"Token removed":"Token saved")})}
 function checkUpd(){api("/api/update",{}).then(function(s){fill(s,false);toast("Checking - watch the message below")})}
 function upload(){var f=$("apk").files[0];if(!f){toast("Choose an APK file first");return}
   $("updNote").textContent="Uploading "+f.name+"...";

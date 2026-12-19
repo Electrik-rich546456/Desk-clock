@@ -131,6 +131,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
 
         prefs = Prefs.load(this);
         Prefs.sp(this).registerOnSharedPreferenceChangeListener(prefsListener);
+        if (Prefs.sp(this).contains(Prefs.GH_TOKEN)) Prefs.sp(this).edit().remove(Prefs.GH_TOKEN).apply();   // repo is public now
         WebServer.sync(this);
         handler.postDelayed(chargeTick, 5000);
     }
