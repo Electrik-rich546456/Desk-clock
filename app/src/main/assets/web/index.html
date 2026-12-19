@@ -87,6 +87,10 @@ section.shut>*:not(h2){display:none}
 <div class="r"><label for="face">How the time looks<small>The preview above shows it. Analogue and Words use the digit position and size too</small></label><select id="face"><option value="0">Seven-segment</option><option value="1">Modern thin</option><option value="2">Bold</option><option value="3">Dot matrix (LED)</option><option value="4">Nixie tubes</option><option value="5">Flip clock</option><option value="6">Neon</option><option value="7">Analogue</option><option value="8">Words</option><option value="9">LCARS (own colours)</option></select></div>
 <div class="r"><label for="faceGhost">Show the unlit parts<small>Faint unlit segments / LEDs, all ten numerals inside a nixie tube, numbers on the analogue face</small></label><input type="checkbox" id="faceGhost"></div>
 <div class="r"><label for="faceSecHand">Analogue: second hand</label><input type="checkbox" id="faceSecHand"></div>
+<div class="r"><label for="lcLblFooter">LCARS: AM / PM in the footer bar<small>Off: a free AM / PM pill you place with the sliders below, or by dragging it in the preview. Its own place, separate from the other styles</small></label><input type="checkbox" id="lcLblFooter"></div>
+<div class="r"><label for="lcLblX">LCARS AM / PM across<small>0 = left edge, 100 = right edge</small></label><span class="v" id="lcLblXV"></span><input type="range" id="lcLblX" min="0" max="100"></div>
+<div class="r"><label for="lcLblY">LCARS AM / PM up / down<small>0 = top, 100 = bottom</small></label><span class="v" id="lcLblYV"></span><input type="range" id="lcLblY" min="0" max="100"></div>
+<div class="r"><label for="lcLblSize">LCARS AM / PM size<small>% of the screen height</small></label><span class="v" id="lcLblSizeV"></span><input type="range" id="lcLblSize" min="3" max="40"></div>
 </section>
 
 <section><h2>Effects</h2>
@@ -180,7 +184,7 @@ section.shut>*:not(h2){display:none}
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["face","faceGhost","faceSecHand","digitCol","bgCol","bgTodOn","bgNight","bgMorn","bgNoon","bgEve","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","musicTiming","battOn","battPos","battSize","digX","digY","digSize"];
+var ids=["face","faceGhost","faceSecHand","lcLblFooter","lcLblX","lcLblY","lcLblSize","digitCol","bgCol","bgTodOn","bgNight","bgMorn","bgNoon","bgEve","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","musicKnock","musicPulse","musicStyle","musicMethod","musicTiming","battOn","battPos","battSize","digX","digY","digSize"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -253,6 +257,8 @@ function labels(){
   L.style.left=$("lblX").value+"%";L.style.top=$("lblY").value+"%";
   L.style.fontSize=(pv.clientHeight*parseInt($("lblSize").value,10)/100/0.72)+"px";
   ["lblX","lblY","lblSize"].forEach(function(k){$(k).disabled=!on});
+  $("lcLblXV").textContent=$("lcLblX").value+"%";$("lcLblYV").textContent=$("lcLblY").value+"%";$("lcLblSizeV").textContent=$("lcLblSize").value+"%";
+  ["lcLblX","lcLblY","lcLblSize"].forEach(function(k){$(k).disabled=!on||$("lcLblFooter").checked});
   ["autoMin","autoMax"].forEach(function(k){$(k).disabled=!$("autoOn").checked});
   ["chgStop","chgStart"].forEach(function(k){$(k).disabled=!$("chgOn").checked||!S.chgSupported});
 }
@@ -358,9 +364,12 @@ function lcFrame(c,W,H,hh,mm,pm){var rail=lcRail(W,H),bar=lcBar(W,H),el=H*0.2,ga
   c.fillStyle=LC.gold;elbow(c,rail,bar,el,R,r,end);c.fillStyle=LC.lav;c.textAlign="right";c.textBaseline="middle";c.fillText(date,W-capW-gap*2,bar/2+1);
   c.fillStyle=LC.pink;rrect(c,W-capW,0,capW,bar,bar/2);c.fill();c.fillRect(W-capW,0,bar/2,bar);
   c.fillRect(0,el+gap,rail,H-2*el-2*gap);
-  var pw=rail*0.55,showB=$("battOn").checked&&S.battPct>=0,bx=showB?W-pw:W,am=$("ampm").checked&&!$("h24").checked,ax=am?bx-gap-pw*0.8:bx;
+  var pw=rail*0.55,showB=$("battOn").checked&&S.battPct>=0,bx=showB?W-pw:W,am=$("ampm").checked&&!$("h24").checked,inF=am&&$("lcLblFooter").checked,ax=inF?bx-gap-pw*0.8:bx;
   c.save();c.translate(0,H);c.scale(1,-1);c.fillStyle=LC.blue;elbow(c,rail,bar,el,R,r,ax-gap);c.restore();
-  if(am)lcPill(c,ax,H-bar,bx-gap,H,LC.tan,pm?"PM":"AM");
+  if(inF)lcPill(c,ax,H-bar,bx-gap,H,LC.tan,pm?"PM":"AM");
+  else if(am){var ph=H*parseInt($("lcLblSize").value,10)/100,fx=W*parseInt($("lcLblX").value,10)/100,fy=H*parseInt($("lcLblY").value,10)/100,ap=pm?"PM":"AM";
+    c.font="bold "+(ph*0.8)+"px "+COND;var fw=c.measureText(ap).width+ph*1.2;c.fillStyle=LC.tan;rrect(c,fx-fw/2,fy-ph/2,fw,ph,ph/2);c.fill();
+    c.fillStyle=LC.ink;c.textAlign="center";c.textBaseline="middle";c.fillText(ap,fx,fy+1)}
   if(showB)lcPill(c,bx,H-bar,W,H,S.battPct<20?LC.red:LC.mint,(S.battCharging?"+":"")+S.battPct+"%");
   c.fillStyle=LC.ink;c.textAlign="right";c.textBaseline="alphabetic";var lx=rail-gap*3,mw=rail-gap*6,
     fit=function(t,mx){c.font="bold "+mx+"px "+COND;var tw=c.measureText(t).width;if(tw>mw)c.font="bold "+(mx*mw/tw)+"px "+COND};
@@ -426,9 +435,10 @@ function savePass(){var p=$("newPass").value,c=$("clearPass").checked;
   if(!p&&!c){toast("Type a new password first");return}
   api("/api/save",{newPass:p,clearPass:c}).then(function(){toast(c?"Password removed":"Password saved - the browser will ask for it");$("newPass").value="";$("clearPass").checked=false;setTimeout(function(){location.reload()},1200)})}
 (function(){var pv=$("pv"),mode=null,sx=0,sy=0,dx0=0,dy0=0;
-  function place(ev){var r=pv.getBoundingClientRect();
-    $("lblX").value=Math.round(Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width))*100);
-    $("lblY").value=Math.round(Math.max(0,Math.min(1,(ev.clientY-r.top)/r.height))*100);changed()}
+  function place(ev){var r=pv.getBoundingClientRect(),lc=$("face").value==="9";
+    if(lc&&$("lcLblFooter").checked){toast("Untick \"LCARS: AM / PM in the footer bar\" to place it yourself");mode=null;return}
+    $(lc?"lcLblX":"lblX").value=Math.round(Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width))*100);
+    $(lc?"lcLblY":"lblY").value=Math.round(Math.max(0,Math.min(1,(ev.clientY-r.top)/r.height))*100);changed()}
   function moveDigits(ev){var r=pv.getBoundingClientRect();
     $("digX").value=Math.round(Math.max(0,Math.min(100,dx0+(ev.clientX-sx)/r.width*100)));
     $("digY").value=Math.round(Math.max(0,Math.min(100,dy0+(ev.clientY-sy)/r.height*100)));changed()}

@@ -150,6 +150,11 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         toggle("Show the unlit parts", "Faint unlit segments / LEDs, all ten numerals inside a nixie tube, "
                 + "numbers on the analogue face", Prefs.FACE_GHOST, p.faceGhost);
         toggle("Analogue: second hand", null, Prefs.FACE_SECHAND, p.faceSecHand);
+        toggle("LCARS: AM / PM in the footer bar", "Off: a free AM / PM pill you place with the three sliders below. "
+                + "It has its own place, separate from the other styles", Prefs.LC_LBL_FOOTER, p.lcLblFooter);
+        slider("LCARS AM / PM across", "0 = left edge, 100 = right edge", Prefs.LC_LBL_X, Math.max(1, p.lcLblX), 1, 100, "%");
+        slider("LCARS AM / PM down", "0 = top, 100 = bottom", Prefs.LC_LBL_Y, Math.max(1, p.lcLblY), 1, 100, "%");
+        slider("LCARS AM / PM size", "% of screen height", Prefs.LC_LBL_SIZE, p.lcLblSize, 3, 40, "%");
 
         // ---- Clock face ----
         card("Clock face", false);

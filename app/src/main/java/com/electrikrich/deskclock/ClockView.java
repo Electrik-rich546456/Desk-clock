@@ -78,6 +78,9 @@ public class ClockView extends View {
 
     // AM/PM label
     private int lblX = 88, lblY = 88, lblSize = 12;
+    // LCARS: AM/PM in the footer, or a free pill at its own position
+    private boolean lcFooter = true;
+    private int lcX = 90, lcY = 78, lcSize = 9;
 
     // digit block: centre (% of the screen) and size (% of the largest that fits)
     private int digX = 50, digY = 50, digSize = 100;
@@ -110,7 +113,12 @@ public class ClockView extends View {
     private boolean musicOn = false;
     private int moveStr = 50, pulseStr = 40, musicStyle = 0, autoStyle = STYLE_KNOCK;
     private long autoSince = 0;
-    private final Body[] body = new Body[4];
+    // bodies 0-3 are the digits; the colon, the AM/PM label and the date move too
+    // (in every style), and in the LCARS style the header, the left rail and the footer as well
+    private static final int B_COLON = 4, B_AMPM = 5, B_DATE = 6, B_HEAD = 7, B_RAIL = 8, B_FOOT = 9, NB = 10;
+    private static final float[] B_AMP = {1f, 1f, 1f, 1f, 0.6f, 0.5f, 0.35f, 0.25f, 0.3f, 0.25f};   // smaller and bigger things move less
+    private static final int[] B_ORDER = {1, 2, 4, 5, 3, 6, 6, 3, 0, 3};                             // left-to-right order for the ripple
+    private final Body[] body = new Body[NB];
     private final java.util.Random rnd = new java.util.Random();
     private final android.graphics.Camera camera3d = new android.graphics.Camera();
     private final android.graphics.Matrix m3d = new android.graphics.Matrix();
@@ -131,7 +139,7 @@ public class ClockView extends View {
     };
 
     {
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < NB; i++) {
             body[i] = new Body();
             body[i].kr = rnd.nextFloat();                // some digits snappier than others
             body[i].dr = rnd.nextFloat();                // some wobble longer
@@ -194,7 +202,7 @@ public class ClockView extends View {
     private void kick(int i, long now, long delayMs, float... v) {
         Body bd = body[i];
         if (bd.pendingAt != 0) apply(bd);             // don't lose an earlier one
-        System.arraycopy(v, 0, bd.pending, 0, 7);
+        for (int j = 0; j < 7; j++) bd.pending[j] = v[j] * B_AMP[i];
         bd.pendingAt = now + Math.max(1, Math.round(delayMs * Tune.v(Tune.STAGGER) / 100f));
     }
 
@@ -202,7 +210,7 @@ public class ClockView extends View {
     private void kickAt(int i, long now, long delayMs, float... v) {
         Body bd = body[i];
         if (bd.pendingAt != 0) apply(bd);
-        System.arraycopy(v, 0, bd.pending, 0, 7);
+        for (int j = 0; j < 7; j++) bd.pending[j] = v[j] * B_AMP[i];
         bd.pendingAt = now + Math.max(1, delayMs);
     }
 
@@ -216,11 +224,11 @@ public class ClockView extends View {
         float px = s * lastDw;                        // movement scales with digit size
         switch (style) {
             case STYLE_BOUNCE:                        // all drop together and spring back
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < NB; i++)
                     kick(i, now, (long) r(0, 15), 0, px * r(3.1f, 3.5f), 0, 0, 0, 0, r(-1, 1) * 15 * s);
                 break;
             case STYLE_KNOCK:                         // each knocked its own random way, in 3D
-                for (int i = 0; i < 4; i++) {
+                for (int i = 0; i < NB; i++) {
                     double ang = rnd.nextDouble() * Math.PI * 2;
                     float m = px * r(2.5f, 7f);       // some digits get hit much harder than others
                     kick(i, now, (long) r(0, 45),
@@ -232,19 +240,19 @@ public class ClockView extends View {
                 }
                 break;
             case STYLE_ZOOM:                          // all punch towards you, with a slight lag
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < NB; i++)
                     kick(i, now, (long) r(0, 25), 0, 0, s * r(2.2f, 2.8f), 0, 0, 0, 0);
                 break;
             case STYLE_JELLY:                         // squash flat, stretch back up
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < NB; i++)
                     kick(i, now, (long) r(0, 30), 0, px * r(0.8f, 1.2f), 0, s * r(3.5f, 5f), 0, 0, 0);
                 break;
             case STYLE_RIPPLE:                        // the hit rolls across, left to right
-                for (int i = 0; i < 4; i++)
-                    kickAt(i, now, 1 + Math.round(i * Tune.v(Tune.RIPPLE_STEP)), 0, -px * r(2.6f, 3.2f), s * 0.8f, 0, s * r(80, 140), 0, 0);
+                for (int i = 0; i < NB; i++)
+                    kickAt(i, now, 1 + Math.round(B_ORDER[i] * Tune.v(Tune.RIPPLE_STEP)), 0, -px * r(2.6f, 3.2f), s * 0.8f, 0, s * r(80, 140), 0, 0);
                 break;
             case STYLE_TUMBLE:                        // flip and rock in 3D
-                for (int i = 0; i < 4; i++) {
+                for (int i = 0; i < NB; i++) {
                     boolean overX = rnd.nextBoolean();
                     kick(i, now, (long) r(0, 60), 0, 0, s * 0.5f, 0,
                             overX ? sign() * s * r(350, 650) : 0, overX ? 0 : sign() * s * r(350, 650), 0);
@@ -371,6 +379,17 @@ public class ClockView extends View {
             lblX = xPct;
             lblY = yPct;
             lblSize = sizePct;
+            invalidate();
+        }
+    }
+
+    /** LCARS AM/PM: in the footer bar, or a pill centred at (x %, y %) with height size % of the screen. */
+    public void setLcarsLabel(boolean footer, int xPct, int yPct, int sizePct) {
+        if (footer != lcFooter || xPct != lcX || yPct != lcY || sizePct != lcSize) {
+            lcFooter = footer;
+            lcX = xPct;
+            lcY = yPct;
+            lcSize = sizePct;
             invalidate();
         }
     }
@@ -529,7 +548,9 @@ public class ClockView extends View {
             float cx = w * lblX / 100f;
             float cy = h * lblY / 100f;
             float baseline = cy - (textPaint.ascent() + textPaint.descent()) / 2f;
+            boolean moved = pushBody(canvas, B_AMPM, cx, cy, baseline);
             canvas.drawText(amPm == 2 ? "PM" : "AM", cx, baseline, textPaint);
+            if (moved) canvas.restore();
         }
 
         if (animating) postInvalidateOnAnimation();
@@ -564,8 +585,10 @@ public class ClockView extends View {
                 x += dw * GAP;
                 if (colonOn) {
                     float s = dw * SEG_T, cx = x + dw * COLON_W / 2f;
+                    boolean moved = pushBody(canvas, B_COLON, cx, y + dh * 0.5f, y + dh * 0.70f + s / 2f);
                     square(canvas, cx, y + dh * 0.30f, s);
                     square(canvas, cx, y + dh * 0.70f, s);
+                    if (moved) canvas.restore();
                 }
                 x += dw * (COLON_W + GAP);
             } else if (i < 3) {
@@ -600,8 +623,10 @@ public class ClockView extends View {
         // colon, turned on its side between the rows
         if (colonOn) {
             float s = dw * SEG_T, cy = top + dh + ROW_GAP * dw / 2f;
+            boolean moved = pushBody(canvas, B_COLON, mid, cy, cy + s / 2f);
             square(canvas, mid - dw * 0.35f, cy, s);
             square(canvas, mid + dw * 0.35f, cy, s);
+            if (moved) canvas.restore();
         }
         return anim;
     }
@@ -630,9 +655,20 @@ public class ClockView extends View {
     /** Draw digit i at (ox, oy), fading segments that are turning on or off. Returns true if still fading. */
     private boolean drawDigit(Canvas c, int i, float ox, float oy, float dw, float dh) {
         lastDw = dw;
-        if (!musicOn) return drawDigitAt(c, i, ox, oy, dw, dh);
+        if (!pushBody(c, i, ox + dw / 2f, oy + dh / 2f, oy + dh)) return drawDigitAt(c, i, ox, oy, dw, dh);
+        boolean r = drawDigitAt(c, i, ox, oy, dw, dh);
+        c.restore();
+        return r;
+    }
+
+    /**
+     * With music on, move the canvas the way body i is moving (around its centre cx, cy; squash keeps
+     * the bottom edge on the ground). Returns false (and does nothing) with music off; otherwise the
+     * caller must c.restore() after drawing.
+     */
+    private boolean pushBody(Canvas c, int i, float cx, float cy, float bottom) {
+        if (!musicOn) return false;
         Body bd = body[i];
-        float cx = ox + dw / 2f, cy = oy + dh / 2f;
         c.save();
         c.translate(bd.pos[Body.X], bd.pos[Body.Y]);
         // 3D tilt with perspective (android.graphics.Camera), around the digit's centre
@@ -649,10 +685,8 @@ public class ClockView extends View {
         c.rotate(bd.pos[Body.RZ], cx, cy);
         // towards / away from you (zoom) and squash & stretch
         float z = 1f + bd.pos[Body.Z], q = bd.pos[Body.Q];
-        c.scale(z * (1f + 0.6f * q), z * (1f - q), cx, oy + dh);   // squash keeps its feet on the ground
-        boolean r = drawDigitAt(c, i, ox, oy, dw, dh);
-        c.restore();
-        return r;
+        c.scale(z * (1f + 0.6f * q), z * (1f - q), cx, bottom);   // squash keeps its feet on the ground
+        return true;
     }
 
     /** 0..1 progress of digit i's change animation (fade, flip...). */
@@ -913,54 +947,81 @@ public class ClockView extends View {
         java.util.Calendar cal = java.util.Calendar.getInstance();
         String date = String.format(java.util.Locale.UK, "%1$ta %1$td %1$tb %1$tY", cal).toUpperCase(java.util.Locale.UK);
 
-        // --- header: gold elbow, bar up to the date, then a pink end cap
+        // With music on, the header, the left rail and the footer each move as one piece
+        // (the date and an AM/PM in the footer also wobble on their own inside them).
+        float lx = rail - gap * 3, maxW = rail - gap * 6;
+
+        // --- header: gold elbow, bar up to the date, then a pink end cap, label in the elbow
         facePaint.setTypeface(tfBold);
         facePaint.setStyle(Paint.Style.FILL);
         facePaint.setTextSize(bar * 1.05f);
         float dateW = facePaint.measureText(date);
         float capW = rail * 0.35f;
         float barEnd = w - capW - gap * 3 - dateW - bar * 0.6f;
+        boolean hMoved = pushBody(c, B_HEAD, w / 2f, elbow / 2f, elbow);
         elbowPath(rail, bar, elbow, R, r, barEnd);
         segPaint.setColor(L_GOLD);
         c.drawPath(path, segPaint);
         facePaint.setColor(L_LAV);
         facePaint.setTextAlign(Paint.Align.RIGHT);
-        c.drawText(date, w - capW - gap * 2, bar * 0.5f - (facePaint.ascent() + facePaint.descent()) / 2f, facePaint);
+        float dRight = w - capW - gap * 2, dBase = bar * 0.5f - (facePaint.ascent() + facePaint.descent()) / 2f;
+        boolean dMoved = pushBody(c, B_DATE, dRight - dateW / 2f, bar * 0.5f, dBase);
+        c.drawText(date, dRight, dBase, facePaint);
+        if (dMoved) c.restore();
         pill(c, w - capW, 0, w, bar, L_PINK, false, true);
+        facePaint.setColor(L_INK);
+        fitWidth("DESK CLOCK", maxW, bar * 1.1f);
+        float ly = elbow - gap * 4 - bar * 0.7f;
+        c.drawText("DESK CLOCK", lx, ly, facePaint);
+        fitWidth("00-00", maxW, bar * 0.75f);
+        c.drawText(String.format(java.util.Locale.UK, "%02d-%02d", hourNow(), minuteNow()), lx, ly + bar * 0.85f, facePaint);
+        if (hMoved) c.restore();
 
         // --- rail block between the elbows
+        boolean rMoved = pushBody(c, B_RAIL, rail / 2f, h / 2f, h - elbow - gap);
         segPaint.setColor(L_PINK);
         c.drawRect(0, elbow + gap, rail, h - elbow - gap, segPaint);
+        if (rMoved) c.restore();
 
-        // --- footer: blue elbow (mirrored), then AM/PM and battery pills
+        // --- footer: blue elbow (mirrored), then AM/PM and battery pills, label in the elbow
         float pillW = rail * 0.55f;
         float right = w;
         String batt = battPct >= 0 ? battPct + "%" : "";
         boolean showBatt = battOn && battPct >= 0;
         float bx0 = showBatt ? right - pillW : right;
-        float ax0 = amPm != 0 ? bx0 - gap - pillW * 0.8f : bx0;
+        boolean inFooter = amPm != 0 && lcFooter;
+        float ax0 = inFooter ? bx0 - gap - pillW * 0.8f : bx0;
         float fEnd = ax0 - gap;
+        String ap = amPm == 2 ? "PM" : "AM";
+        boolean fMoved = pushBody(c, B_FOOT, w / 2f, h - elbow / 2f, h);
         c.save();
         c.scale(1f, -1f, 0, h / 2f);
         elbowPath(rail, bar, elbow, R, r, fEnd);
         segPaint.setColor(L_BLUE);
         c.drawPath(path, segPaint);
         c.restore();
-        if (amPm != 0) pillText(c, ax0, h - bar, bx0 - gap, h, L_TAN, amPm == 2 ? "PM" : "AM", false, !showBatt);
+        if (inFooter) {
+            boolean moved = pushBody(c, B_AMPM, (ax0 + bx0 - gap) / 2f, h - bar / 2f, h);
+            pillText(c, ax0, h - bar, bx0 - gap, h, L_TAN, ap, false, !showBatt);
+            if (moved) c.restore();
+        }
         if (showBatt) pillText(c, bx0, h - bar, right, h, battPct < 20 ? L_RED : L_MINT,
                 (battCharging ? "+" : "") + batt, false, true);
-
-        // --- labels in the elbows, LCARS style: dark, bottom-right of the block, sized to fit the rail
         facePaint.setColor(L_INK);
         facePaint.setTextAlign(Paint.Align.RIGHT);
-        float lx = rail - gap * 3, maxW = rail - gap * 6;
-        fitWidth("DESK CLOCK", maxW, bar * 1.1f);
-        float ly = elbow - gap * 4 - bar * 0.7f;
-        c.drawText("DESK CLOCK", lx, ly, facePaint);
-        fitWidth("00-00", maxW, bar * 0.75f);
-        c.drawText(String.format(java.util.Locale.UK, "%02d-%02d", hourNow(), minuteNow()), lx, ly + bar * 0.85f, facePaint);
         fitWidth("MORNING", maxW, bar * 1.1f);
         c.drawText(isPm ? "EVENING" : "MORNING", lx, h - elbow + bar * 1.4f + gap * 3, facePaint);
+        if (fMoved) c.restore();
+
+        // --- AM/PM as a free LCARS pill wherever it was placed in settings
+        if (amPm != 0 && !inFooter) {
+            float ph = h * lcSize / 100f, cx = w * lcX / 100f, cy = h * lcY / 100f;
+            facePaint.setTextSize(ph * 0.8f);
+            float pw = facePaint.measureText(ap) + ph * 1.2f;
+            boolean moved = pushBody(c, B_AMPM, cx, cy, cy + ph / 2f);
+            pillText(c, cx - pw / 2f, cy - ph / 2f, cx + pw / 2f, cy + ph / 2f, L_TAN, ap, true, true);
+            if (moved) c.restore();
+        }
         segPaint.setColor(digitColour);
     }
 

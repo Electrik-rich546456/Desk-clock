@@ -53,6 +53,8 @@ public final class Prefs {
     public static final String MUSIC_TIMING = "musicTiming"; // 0 = hits, 1 = the beat (tempo lock), 2 = both
     public static final String[] MUSIC_TIMING_NAMES = {"Hits", "The beat (tempo lock)", "Both"};
     public static final String FACE = "face", FACE_GHOST = "faceGhost", FACE_SECHAND = "faceSecHand";
+    // LCARS style: AM/PM in the footer bar, or a free pill at its own position (separate from the other styles)
+    public static final String LC_LBL_FOOTER = "lcLblFooter", LC_LBL_X = "lcLblX", LC_LBL_Y = "lcLblY", LC_LBL_SIZE = "lcLblSize";
     public static final String[] FACE_NAMES = {"Seven-segment", "Modern thin", "Bold", "Dot matrix (LED)",
             "Nixie tubes", "Flip clock", "Neon", "Analogue", "Words", "LCARS (own colours)"};
     public static final String MUSIC_PULSE = "musicPulse";// background pulse strength %
@@ -89,7 +91,8 @@ public final class Prefs {
     public final boolean music;
     public final int musicSens, musicKnock, musicPulse, musicStyle, musicMethod, musicTiming;
     public final int face;
-    public final boolean faceGhost, faceSecHand;
+    public final boolean faceGhost, faceSecHand, lcLblFooter;
+    public final int lcLblX, lcLblY, lcLblSize;
     public final int glowAmCol, glowPmCol, glowStr;
     public final int lblX, lblY, lblSize;
     public final String webPass;
@@ -146,6 +149,10 @@ public final class Prefs {
         face = clamp(p.getInt(FACE, 0), 0, FACE_NAMES.length - 1);
         faceGhost = p.getBoolean(FACE_GHOST, false);
         faceSecHand = p.getBoolean(FACE_SECHAND, true);
+        lcLblFooter = p.getBoolean(LC_LBL_FOOTER, true);
+        lcLblX = clamp(p.getInt(LC_LBL_X, 90), 0, 100);
+        lcLblY = clamp(p.getInt(LC_LBL_Y, 78), 0, 100);
+        lcLblSize = clamp(p.getInt(LC_LBL_SIZE, 9), 3, 40);
         secBar = p.getBoolean(SECBAR, false);
         secBarH = clamp(p.getInt(SECBAR_H, 1), 1, 10);
         ambient = p.getBoolean(AMBIENT, false);
