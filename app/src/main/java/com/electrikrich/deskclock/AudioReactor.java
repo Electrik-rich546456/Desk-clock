@@ -48,6 +48,7 @@ final class AudioReactor {
     private static Thread thread;
     private static volatile boolean running;
     private static volatile int sensitivity = 50;
+    static volatile int source = 0;                      // 0 = Wi-Fi, else the mic; 1 = Wi-Fi only; 2 = mic only
     static volatile float netGain = 1f, micGain = 1f;   // input gain (linear) for Wi-Fi from the PC and for the mic
 
     /** Input gain in dB for each source, -30..+30. */
@@ -163,7 +164,7 @@ final class AudioReactor {
     private static String captureKey() {
         return Tune.iv(Tune.FFT) + "," + Tune.iv(Tune.HOP) + "," + Tune.iv(Tune.RATE) + "," + Tune.iv(Tune.SOURCE)
                 + "," + Tune.iv(Tune.WINDOW) + "," + Tune.iv(Tune.PHONE_FX) + "," + jack
-                + "," + netFresh() + "," + Tune.iv(Tune.NET_RATE);
+                + "," + netFresh() + "," + Tune.iv(Tune.NET_RATE) + "," + source;
     }
 
     /**
@@ -177,7 +178,14 @@ final class AudioReactor {
             final String key = captureKey();
             final int N = Tune.FFT_SIZES[Math.max(0, Math.min(3, Tune.iv(Tune.FFT)))];
             final int HOP = Tune.iv(Tune.HOP) == 0 ? N / 4 : Tune.iv(Tune.HOP) == 2 ? N : N / 2;
-            final boolean net = netFresh();
+            final boolean net = source != 2 && netFresh();
+            if (!net && source == 1) {
+                // Wi-Fi only: never open the microphone, just wait for the PC
+                reset();
+                status = "Waiting for sound from the PC (Wi-Fi only, microphone off)";
+                try { Thread.sleep(500); } catch (InterruptedException ie) { return null; }
+                return null;
+            }
             final int half = Tune.iv(Tune.NET_RATE) == 0 ? 2 : 1;          // Wi-Fi: 48 kHz in, optionally halved
             final int RATE = net ? NET_RATE_IN / half : Tune.RATES[Math.max(0, Math.min(4, Tune.iv(Tune.RATE)))];
             final int src = Tune.SOURCES[Math.max(0, Math.min(3, Tune.iv(Tune.SOURCE)))];

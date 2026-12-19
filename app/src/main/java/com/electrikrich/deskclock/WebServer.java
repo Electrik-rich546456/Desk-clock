@@ -302,6 +302,7 @@ public final class WebServer {
         j.put(Prefs.MUSIC_STYLE, p.musicStyle);
         j.put(Prefs.MUSIC_METHOD, p.musicMethod);
         j.put(Prefs.MUSIC_TIMING, p.musicTiming);
+        j.put(Prefs.MUSIC_SOURCE, p.musicSource);
         j.put(Prefs.FACE, p.face);
         j.put(Prefs.FACE_GHOST, p.faceGhost);
         j.put(Prefs.FACE_SECHAND, p.faceSecHand);
@@ -400,6 +401,7 @@ public final class WebServer {
         if (j.has(Prefs.LC_LBL_Y)) e.putInt(Prefs.LC_LBL_Y, Prefs.clamp(j.optInt(Prefs.LC_LBL_Y), 0, 100));
         if (j.has(Prefs.LC_LBL_SIZE)) e.putInt(Prefs.LC_LBL_SIZE, Prefs.clamp(j.optInt(Prefs.LC_LBL_SIZE), 3, 40));
         if (j.has(Prefs.MUSIC_TIMING)) e.putInt(Prefs.MUSIC_TIMING, Prefs.clamp(j.optInt(Prefs.MUSIC_TIMING), 0, 2));
+        if (j.has(Prefs.MUSIC_SOURCE)) e.putInt(Prefs.MUSIC_SOURCE, Prefs.clamp(j.optInt(Prefs.MUSIC_SOURCE), 0, 2));
         if (j.has(Prefs.MUSIC_STYLE)) e.putInt(Prefs.MUSIC_STYLE, Prefs.clamp(j.optInt(Prefs.MUSIC_STYLE), 0, 6));
         if (j.has(Prefs.MUSIC_PULSE)) e.putInt(Prefs.MUSIC_PULSE, Prefs.clamp(j.optInt(Prefs.MUSIC_PULSE), 0, 100));
         if (j.has(Prefs.SECBAR_H)) e.putInt(Prefs.SECBAR_H, Prefs.clamp(j.optInt(Prefs.SECBAR_H), 1, 10));

@@ -147,6 +147,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
     /** Microphone runs only while music reaction is on and the clock is on screen. */
     private void syncMic() {
         AudioReactor.method = prefs.musicMethod;
+        AudioReactor.source = prefs.musicSource;
         if (prefs.music && resumed) {
             if (Build.VERSION.SDK_INT >= 23
                     && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {

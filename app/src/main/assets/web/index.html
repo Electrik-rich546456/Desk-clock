@@ -104,6 +104,7 @@ section.shut>*:not(h2){display:none}
 <div class="tabs" id="mTabs"><button type="button" data-t="0" class="on">Basic</button><button type="button" data-t="1">Advanced</button><button type="button" data-t="2">Super advanced</button></div>
 <div id="mt0">
 <div class="r"><label for="music">React to music<small>Listens through the phone's microphone, the way the projectM / Milkdrop visualiser measures music: the digits lift with the bass and the background glows with the mids and highs. Room noise is ignored. Sound is analysed on the phone, never recorded or sent</small></label><input type="checkbox" id="music"></div>
+<div class="r"><label for="musicSource">Listen to<small>Automatic uses the sound sent from the PC over Wi-Fi and falls back to the microphone when none comes in. "Wi-Fi only" never opens the microphone</small></label><select id="musicSource"><option value="0">Automatic: Wi-Fi from the PC, else the mic</option><option value="1">Wi-Fi from the PC only (mic off)</option><option value="2">Microphone / jack only</option></select></div>
 <div class="r"><label for="musicSens">Sensitivity</label><span class="v" id="musicSensV"></span><input type="range" id="musicSens" min="1" max="100"></div>
 <div class="r"><label for="netGain">Input gain: Wi-Fi from the PC<small>Boost or cut the sound before it's analysed. Watch the input level in the status: aim for loud parts around -6 to -3 dB, never "CLIPPING"</small></label><span class="v" id="netGainV"></span><input type="range" id="netGain" min="-30" max="30"></div>
 <div class="r"><label for="micGain">Input gain: microphone / jack</label><span class="v" id="micGainV"></span><input type="range" id="micGain" min="-30" max="30"></div>
@@ -186,7 +187,7 @@ section.shut>*:not(h2){display:none}
 <div id="toast"></div>
 <script>
 var S={}, timer=null, busy=false;
-var ids=["face","faceGhost","faceSecHand","lcLblFooter","lcLblX","lcLblY","lcLblSize","digitCol","bgCol","bgTodOn","bgNight","bgMorn","bgNoon","bgEve","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSens","netGain","micGain","musicKnock","musicPulse","musicStyle","musicMethod","musicTiming","battOn","battPos","battSize","digX","digY","digSize"];
+var ids=["face","faceGhost","faceSecHand","lcLblFooter","lcLblX","lcLblY","lcLblSize","digitCol","bgCol","bgTodOn","bgNight","bgMorn","bgNoon","bgEve","autoOn","autoMin","autoMax","manualBri","h24","ampm","blink","orient","shift","chgOn","chgStop","chgStart","powerSave","glow","glowAmCol","glowPmCol","glowStr","lblX","lblY","lblSize","autoUpdate","todOn","todNight","todMorn","todNoon","todEve","fade","secBar","secBarH","ambient","ambientStr","music","musicSource","musicSens","netGain","micGain","musicKnock","musicPulse","musicStyle","musicMethod","musicTiming","battOn","battPos","battSize","digX","digY","digSize"];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove("on")},1600)}
 function api(path,body){return fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
@@ -237,7 +238,7 @@ function labels(){
   ["bgNight","bgMorn","bgNoon","bgEve"].forEach(function(k){$(k).disabled=!$("bgTodOn").checked});$("bgCol").disabled=$("bgTodOn").checked;
   ["musicSens","musicKnock","musicPulse"].forEach(function(k){$(k+"V").textContent=$(k).value+"%";$(k).disabled=!$("music").checked});
   ["netGain","micGain"].forEach(function(k){var v=parseInt($(k).value,10);$(k+"V").textContent=(v>0?"+":"")+v+" dB";$(k).disabled=!$("music").checked});
-  $("musicStyle").disabled=$("musicMethod").disabled=$("musicTiming").disabled=!$("music").checked;
+  $("musicStyle").disabled=$("musicMethod").disabled=$("musicTiming").disabled=$("musicSource").disabled=!$("music").checked;
   $("secBarHV").textContent=$("secBarH").value+"%";$("ambientStrV").textContent=$("ambientStr").value+"%";
   $("secBarH").disabled=!$("secBar").checked;$("ambientStr").disabled=!$("ambient").checked;
   var bar=$("pvBar");bar.style.display=$("secBar").checked?"block":"none";bar.style.background=dc;

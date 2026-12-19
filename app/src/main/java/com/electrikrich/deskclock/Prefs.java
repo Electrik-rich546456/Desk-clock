@@ -53,6 +53,8 @@ public final class Prefs {
     public static final String MUSIC_STYLE = "musicStyle";// 0 bounce, 1 knock about 3D, 2 zoom, 3 jelly, 4 ripple, 5 tumble, 6 automatic
     public static final String MUSIC_TIMING = "musicTiming"; // 0 = hits, 1 = the beat (tempo lock), 2 = both
     public static final String[] MUSIC_TIMING_NAMES = {"Hits", "The beat (tempo lock)", "Both"};
+    public static final String MUSIC_SOURCE = "musicSource"; // 0 = Wi-Fi, else the mic; 1 = Wi-Fi only; 2 = mic only
+    public static final String[] MUSIC_SOURCE_NAMES = {"Automatic: Wi-Fi from the PC, else the mic", "Wi-Fi from the PC only (mic off)", "Microphone / jack only"};
     public static final String FACE = "face", FACE_GHOST = "faceGhost", FACE_SECHAND = "faceSecHand";
     // LCARS style: AM/PM in the footer bar, or a free pill at its own position (separate from the other styles)
     public static final String LC_LBL_FOOTER = "lcLblFooter", LC_LBL_X = "lcLblX", LC_LBL_Y = "lcLblY", LC_LBL_SIZE = "lcLblSize";
@@ -90,7 +92,7 @@ public final class Prefs {
     public final int bgMorn, bgNoon, bgEve, bgNight;
     public final int todMorn, todNoon, todEve, todNight, secBarH, ambientStr;
     public final boolean music;
-    public final int netGain, micGain;
+    public final int netGain, micGain, musicSource;
     public final int musicSens, musicKnock, musicPulse, musicStyle, musicMethod, musicTiming;
     public final int face;
     public final boolean faceGhost, faceSecHand, lcLblFooter;
@@ -150,6 +152,7 @@ public final class Prefs {
         musicStyle = clamp(p.getInt(MUSIC_STYLE, 1), 0, 6);
         musicMethod = clamp(p.getInt(MUSIC_METHOD, 0), 0, 2);
         musicTiming = clamp(p.getInt(MUSIC_TIMING, 0), 0, 2);
+        musicSource = clamp(p.getInt(MUSIC_SOURCE, 0), 0, 2);
         face = clamp(p.getInt(FACE, 0), 0, FACE_NAMES.length - 1);
         faceGhost = p.getBoolean(FACE_GHOST, false);
         faceSecHand = p.getBoolean(FACE_SECHAND, true);
