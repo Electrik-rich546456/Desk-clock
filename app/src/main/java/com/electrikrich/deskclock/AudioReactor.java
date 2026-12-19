@@ -48,6 +48,13 @@ final class AudioReactor {
     private static Thread thread;
     private static volatile boolean running;
     private static volatile int sensitivity = 50;
+    static volatile float netGain = 1f, micGain = 1f;   // input gain (linear) for Wi-Fi from the PC and for the mic
+
+    /** Input gain in dB for each source, -30..+30. */
+    static void setGain(int netDb, int micDb) {
+        netGain = (float) Math.pow(10, netDb / 20.0);
+        micGain = (float) Math.pow(10, micDb / 20.0);
+    }
     private static android.content.Context app;
 
     private AudioReactor() { }
@@ -177,7 +184,8 @@ final class AudioReactor {
             long netPos = 0;
             float carry = 0f;
             String base = "Listening";
-            int inPeak = 0;                       // loudest sample this second, for the "input" level
+            int inPeak = 0;                       // loudest sample this second (after the gain), for the "input" level
+            int clipped = 0;                      // samples that hit full scale this second
             viaNet = net;
             if (net) {
                 netPos = netTotal;
@@ -245,8 +253,11 @@ final class AudioReactor {
                     nextCheck = now + 1000;
                     // show how loud the incoming sound is, so a silent feed is obvious
                     String lvl = inPeak == 0 ? "silent" : String.format(java.util.Locale.UK, "%.0f dB", 20 * Math.log10(inPeak / 32768.0));
-                    status = base + " - input " + lvl;
+                    float g = net ? netGain : micGain;
+                    String gs = Math.abs(g - 1f) < 0.01f ? "" : String.format(java.util.Locale.UK, " (gain %+.0f dB)", 20 * Math.log10(g));
+                    status = base + " - input " + lvl + gs + (clipped > 0 ? " - CLIPPING, turn the gain down" : "");
                     inPeak = 0;
+                    clipped = 0;
                     jack = jackMic();
                     if (!captureKey().equals(key)) return null;
                 }
@@ -284,6 +295,14 @@ final class AudioReactor {
                         got += n;
                     }
                     if (got < HOP) continue;
+                }
+                float g = net ? netGain : micGain;
+                if (Math.abs(g - 1f) > 0.001f) {
+                    for (int i = 0; i < HOP; i++) {
+                        float v = hop[i] * g;
+                        if (v > 32767f) { v = 32767f; clipped++; } else if (v < -32768f) { v = -32768f; clipped++; }
+                        hop[i] = (short) v;
+                    }
                 }
                 for (int i = 0; i < HOP; i++) { int a = Math.abs((int) hop[i]); if (a > inPeak) inPeak = a; }
                 if (HOP < N) System.arraycopy(pcm, HOP, pcm, 0, N - HOP);

@@ -193,6 +193,9 @@ public class SettingsActivity extends Activity implements SensorEventListener {
         card("Music", false);
         toggle("React to music", "Listens through the microphone. Nothing is recorded or sent", Prefs.MUSIC, p.music);
         slider("Sensitivity", null, Prefs.MUSIC_SENS, p.musicSens, 1, 100, "%");
+        slider("Input gain: Wi-Fi from the PC", "Boost or cut the sound before it's analysed. Aim for loud parts "
+                + "around -6 to -3 dB on the input level, never \"CLIPPING\"", Prefs.NET_GAIN, p.netGain, -30, 30, " dB");
+        slider("Input gain: microphone / jack", null, Prefs.MIC_GAIN, p.micGain, -30, 30, " dB");
         spinner("Analysis", Prefs.MUSIC_METHOD, new String[]{"projectM", "LED strip", "Mix"}, p.musicMethod);
         hint("projectM: punchy hits. LED strip: follows the overall energy. Mix: projectM hits move the digits, "
                 + "the LED strip's energy drives the glow.");

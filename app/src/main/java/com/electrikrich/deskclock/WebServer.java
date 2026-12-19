@@ -305,6 +305,8 @@ public final class WebServer {
         j.put(Prefs.FACE, p.face);
         j.put(Prefs.FACE_GHOST, p.faceGhost);
         j.put(Prefs.FACE_SECHAND, p.faceSecHand);
+        j.put(Prefs.NET_GAIN, p.netGain);
+        j.put(Prefs.MIC_GAIN, p.micGain);
         j.put(Prefs.LC_LBL_FOOTER, p.lcLblFooter);
         j.put(Prefs.LC_LBL_X, p.lcLblX);
         j.put(Prefs.LC_LBL_Y, p.lcLblY);
@@ -391,6 +393,8 @@ public final class WebServer {
         if (j.has(Prefs.FACE)) e.putInt(Prefs.FACE, Prefs.clamp(j.optInt(Prefs.FACE), 0, Prefs.FACE_NAMES.length - 1));
         if (j.has(Prefs.FACE_GHOST)) e.putBoolean(Prefs.FACE_GHOST, j.optBoolean(Prefs.FACE_GHOST));
         if (j.has(Prefs.FACE_SECHAND)) e.putBoolean(Prefs.FACE_SECHAND, j.optBoolean(Prefs.FACE_SECHAND));
+        if (j.has(Prefs.NET_GAIN)) e.putInt(Prefs.NET_GAIN, Prefs.clamp(j.optInt(Prefs.NET_GAIN), -30, 30));
+        if (j.has(Prefs.MIC_GAIN)) e.putInt(Prefs.MIC_GAIN, Prefs.clamp(j.optInt(Prefs.MIC_GAIN), -30, 30));
         if (j.has(Prefs.LC_LBL_FOOTER)) e.putBoolean(Prefs.LC_LBL_FOOTER, j.optBoolean(Prefs.LC_LBL_FOOTER));
         if (j.has(Prefs.LC_LBL_X)) e.putInt(Prefs.LC_LBL_X, Prefs.clamp(j.optInt(Prefs.LC_LBL_X), 0, 100));
         if (j.has(Prefs.LC_LBL_Y)) e.putInt(Prefs.LC_LBL_Y, Prefs.clamp(j.optInt(Prefs.LC_LBL_Y), 0, 100));

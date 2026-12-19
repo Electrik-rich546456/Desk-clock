@@ -155,6 +155,7 @@ public class ClockActivity extends Activity implements SensorEventListener {
             }
             AudioReactor.start(this, prefs.musicSens);
             AudioReactor.setSensitivity(prefs.musicSens);
+            AudioReactor.setGain(prefs.netGain, prefs.micGain);
         } else {
             AudioReactor.stop();
         }

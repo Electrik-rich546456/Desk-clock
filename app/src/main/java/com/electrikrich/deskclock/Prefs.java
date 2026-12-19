@@ -47,6 +47,7 @@ public final class Prefs {
     public static final String AMBIENT_STR = "ambientStr";
     public static final String MUSIC = "music";           // react to music heard by the microphone
     public static final String MUSIC_SENS = "musicSens";  // sensitivity %
+    public static final String NET_GAIN = "netGain", MIC_GAIN = "micGain";   // input gain in dB, -30..+30
     public static final String MUSIC_KNOCK = "musicKnock";// how hard bass hits knock the digits %
     public static final String MUSIC_METHOD = "musicMethod"; // 0 = projectM, 1 = audio-reactive-led-strip, 2 = mix
     public static final String MUSIC_STYLE = "musicStyle";// 0 bounce, 1 knock about 3D, 2 zoom, 3 jelly, 4 ripple, 5 tumble, 6 automatic
@@ -89,6 +90,7 @@ public final class Prefs {
     public final int bgMorn, bgNoon, bgEve, bgNight;
     public final int todMorn, todNoon, todEve, todNight, secBarH, ambientStr;
     public final boolean music;
+    public final int netGain, micGain;
     public final int musicSens, musicKnock, musicPulse, musicStyle, musicMethod, musicTiming;
     public final int face;
     public final boolean faceGhost, faceSecHand, lcLblFooter;
@@ -141,6 +143,8 @@ public final class Prefs {
         fade = p.getBoolean(FADE, true);
         music = p.getBoolean(MUSIC, false);
         musicSens = clamp(p.getInt(MUSIC_SENS, 50), 1, 100);
+        netGain = clamp(p.getInt(NET_GAIN, 0), -30, 30);
+        micGain = clamp(p.getInt(MIC_GAIN, 0), -30, 30);
         musicKnock = clamp(p.getInt(MUSIC_KNOCK, 50), 1, 100);
         musicPulse = clamp(p.getInt(MUSIC_PULSE, 40), 0, 100);
         musicStyle = clamp(p.getInt(MUSIC_STYLE, 1), 0, 6);

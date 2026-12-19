@@ -80,7 +80,7 @@ context.modules = [
 ]
 ```
 
-The same file is in [`extras/desk-clock.conf`](extras/desk-clock.conf). In qpwgraph, wire your output's `monitor_FL` and `monitor_FR` to **Desk Clock (S2): send_MONO**. The music status then shows "Listening (Wi-Fi from the PC…) – input -18 dB" (or "silent" if nothing is wired in); lower the level with `wpctl set-volume <id> 0.5` if it reads 0 dB.
+The same file is in [`extras/desk-clock.conf`](extras/desk-clock.conf). In qpwgraph, wire your output's `monitor_FL` and `monitor_FR` to **Desk Clock (S2): send_MONO**. The music status then shows "Listening (Wi-Fi from the PC…) – input -18 dB" (or "silent" if nothing is wired in); if it reads 0 dB or says **CLIPPING**, turn **Input gain: Wi-Fi from the PC** down (or up if it's very quiet) until loud parts read about -6 to -3 dB. The microphone / jack has its own gain slider.
 
 `extras/` also has an unrelated bonus: `all-rooms-sender.conf` / `all-rooms-receiver.conf`, a PipeWire multi-room stereo stream (24-bit, 48 kHz, multicast) for other Linux PCs in the house.
 
